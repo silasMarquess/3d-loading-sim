@@ -1,0 +1,99 @@
+{
+  "configuracao_veiculo": {
+    "id_veiculo": "CAM-VOLVO-FH-01",
+    "descricao": "Caminhão Baú Truck Útil",
+    "dimensoes_internas_mm": {
+      "comprimento": 8500,
+      "largura": 2450,
+      "altura": 2600
+    },
+    "capacidade_payload_kg": 12000,
+    "margem_seguranca_geral_mm": 20
+  },
+  "itens_pedido": [
+    {
+      "id_produto": "SOFA-RETR-3L-001",
+      "descricao": "Sofá Retrátil 3 Lugares Veludo",
+      "sku": "EST-001-AZ",
+      "stop_id": 3,
+      "dimensoes_mm": {
+        "comprimento": 2300,
+        "largura": 1050,
+        "altura": 950
+      },
+      "padding_logistico_mm": 40,
+      "peso_kg": 85.5,
+      "orientacao_permitida": {
+        "pode_deitar": false,
+        "pode_lado": false,
+        "pode_girar_90_horizontal": true,
+        "face_obrigatoria_cima": "top"
+      },
+      "stack_weight_limit_kg": 20.0,
+      "nivel_fragilidade": "Frágil"
+    },
+    {
+      "id_produto": "COLCH-CASAL-MOLAS-002",
+      "descricao": "Colchão Casal Molas Ensacadas Queen",
+      "sku": "COL-QUEEN-02",
+      "stop_id": 1,
+      "dimensoes_mm": {
+        "comprimento": 1980,
+        "largura": 1580,
+        "altura": 320
+      },
+      "padding_logistico_mm": 20,
+      "peso_kg": 45.0,
+      "orientacao_permitida": {
+        "pode_deitar": true,
+        "pode_lado": true,
+        "pode_girar_90_horizontal": true,
+        "face_obrigatoria_cima": "none"
+      },
+      "stack_weight_limit_kg": 150.0,
+      "nivel_fragilidade": "Robusto"
+    },
+    {
+      "id_produto": "BASE-BOX-QUEEN-003",
+      "descricao": "Base Box Queen bipartida (Parte 1/2)",
+      "sku": "BOX-Q-03-P1",
+      "stop_id": 1,
+      "dimensoes_mm": {
+        "comprimento": 1980,
+        "largura": 790,
+        "altura": 400
+      },
+      "padding_logistico_mm": 10,
+      "peso_kg": 30.0,
+      "orientacao_permitida": {
+        "pode_deitar": true,
+        "pode_lado": true,
+        "pode_girar_90_horizontal": true,
+        "face_obrigatoria_cima": "top"
+      },
+      "stack_weight_limit_kg": 300.0,
+      "nivel_fragilidade": "Robusto"
+    },
+    {
+      "id_produto": "POLTRONA-DECOR-004",
+      "descricao": "Poltrona Decorativa Vintage",
+      "sku": "EST-POL-04",
+      "stop_id": 2,
+      "dimensoes_mm": {
+        "comprimento": 850,
+        "largura": 800,
+        "altura": 900
+      },
+      "padding_logistico_mm": 30,
+      "peso_kg": 25.0,
+      "orientacao_permitida": {
+        "pode_deitar": false,
+        "pode_lado": false,
+        "pode_girar_90_horizontal": true,
+        "face_obrigatoria_cima": "top"
+      },
+      "stack_weight_limit_kg": 0.0,
+      "nivel_fragilidade": "Frágil"
+    }
+  ]
+}
