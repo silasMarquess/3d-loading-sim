@@ -218,7 +218,14 @@ export function computePacking(
 
   const totalStops = routeClients.length;
   const packed: PackedItem[] = [];
-  const unfit: string[] = [];
+  const unfitBoxes: {
+    name: string;
+    dims: [number, number, number];
+    weight: number;
+    product: Product;
+    stopId: number;
+    client: ClientMapData;
+  }[] = [];
   let totalVolumePacked = 0;
   let totalWeightPacked = 0;
 
@@ -227,9 +234,7 @@ export function computePacking(
   // Extreme-point candidates — start at the truck origin
   let candidates: [number, number, number][] = [[0, 0, 0]];
 
-  // ── Process stops from last → first (LIFO: last stop = deepest in truck) ──
-  // stopId=1 → primeiro a descarregar → fica perto da PORTA (Z alto)
-  // stopId=N → último a descarregar → fica no FUNDO (Z baixo / Z=0)
+  // ── Phase 1: LIFO-constrained packing ──
   for (let i = totalStops - 1; i >= 0; i--) {
     const client = routeClients[i];
     const stopId = i + 1; // 1-indexed; stopId=1 é descarregado primeiro (porta)
@@ -268,9 +273,16 @@ export function computePacking(
 
     for (const box of boxes) {
 
-      // ── Rule: Vehicle weight limit (skip if no limit set) ──
+      // ── Rule: Vehicle weight limit ──
       if (maxKg > 0 && totalWeightPacked + box.weight > maxKg) {
-        unfit.push(box.name);
+        unfitBoxes.push({
+          name: box.name,
+          dims: box.dims,
+          weight: box.weight,
+          product: box.product,
+          stopId,
+          client,
+        });
         continue;
       }
 
@@ -385,8 +397,118 @@ export function computePacking(
       }
 
       if (!placed) {
-        unfit.push(box.name);
+        unfitBoxes.push({
+          name: box.name,
+          dims: box.dims,
+          weight: box.weight,
+          product: box.product,
+          stopId,
+          client,
+        });
       }
+    }
+  }
+
+  // ── Phase 2: Fallback Pass (Encaixe Extra sem LIFO) ──
+  // Para qualquer item que tenha ficado de fora (unfit), tentamos colocá-lo desconsiderando LIFO
+  // para preencher qualquer espaço residual e maximizar o aproveitamento real do baú.
+  const finalUnfit: string[] = [];
+
+  for (const box of unfitBoxes) {
+    if (maxKg > 0 && totalWeightPacked + box.weight > maxKg) {
+      finalUnfit.push(box.name);
+      continue;
+    }
+
+    // Ordenar candidatos sem a restrição estrita de LIFO:
+    // Priorizamos Z crescente (fundo para porta) para preencher buracos do fundo primeiro,
+    // depois Y crescente (chão para cima) para manter estabilidade, depois X crescente.
+    candidates.sort((a, b) => {
+      if (a[2] !== b[2]) return a[2] - b[2];
+      if (a[1] !== b[1]) return a[1] - b[1];
+      return a[0] - b[0];
+    });
+
+    let placed = false;
+
+    const triedXZ = new Set<string>();
+    const xzList: [number, number][] = [];
+    for (const [cx, , cz] of candidates) {
+      const key = `${cx},${cz}`;
+      if (!triedXZ.has(key)) { triedXZ.add(key); xzList.push([cx, cz]); }
+    }
+
+    pointLoop: for (const [cx, cz] of xzList) {
+      for (const rot of rotations) {
+        const [d0, d1, d2] = box.dims;
+        const all = [d0, d1, d2];
+        const pw = all[rot[0]]!;
+        const ph = all[rot[1]]!;
+        const pd = all[rot[2]]!;
+
+        // Gravity drop
+        const cy = getDropY(cx, cz, pw, pd, packed);
+
+        // ① Limites do veículo
+        if (cx + pw > vW || cy + ph > vH || cz + pd > vD) continue;
+
+        // ② Colisão 3D com itens já empacotados
+        let collision = false;
+        for (const item of packed) {
+          if (intersects3D(cx, cy, cz, pw, ph, pd, item.x, item.y, item.z, item.w, item.h, item.d)) {
+            collision = true;
+            break;
+          }
+        }
+        if (collision) continue;
+
+        // ③ Suporte mínimo
+        if (!hasSufficientSupport(cx, cy, cz, pw, pd, packed)) continue;
+
+        // ④ SEM LIFO! Ignoramos a restrição para aproveitar o espaço.
+
+        // ✅ Encaixe efetuado com sucesso!
+        const zone = resolveZone(cz, vD);
+        totalVolumePacked += pw * ph * pd;
+        totalWeightPacked += box.weight;
+
+        packed.push({
+          id: box.name,
+          clientId: box.client.id,
+          clientNome: box.client.nome,
+          stopId: box.stopId,
+          produto: box.product,
+          quantidade: 1,
+          x: cx, y: cy, z: cz,
+          w: pw, h: ph, d: pd,
+          zone,
+          zoneColor: ZONE_CONFIG[zone].color,
+        });
+
+        // Novos extreme points
+        candidates.push(
+          [cx + pw, cy,      cz     ],
+          [cx,      cy + ph, cz     ],
+          [cx,      cy,      cz + pd],
+        );
+
+        // Deduplicate e prune out-of-bounds
+        const seen = new Set<string>();
+        candidates = candidates.filter(([px, py, pz]) => {
+          if (px >= vW || py >= vH || pz >= vD) return false;
+          const key = `${px},${py},${pz}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+
+        placed = true;
+        break pointLoop;
+      }
+    }
+
+    if (!placed) {
+      finalUnfit.push(box.name);
     }
   }
 
@@ -395,7 +517,7 @@ export function computePacking(
 
   return {
     packed,
-    unfit,
+    unfit: finalUnfit,
     occupancy,
     totalVolumePacked,
     vehicleVolume,
