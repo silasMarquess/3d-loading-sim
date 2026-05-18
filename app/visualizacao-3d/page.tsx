@@ -215,25 +215,42 @@ function PackedBox({
       
       {/* Tooltip in 3D Space if selected */}
       {isSelected && (
-        <Html position={[0, h / 2 + 5, 0]} center zIndexRange={[100, 0]}>
-           <div className="bg-zinc-950 border-2 border-zinc-700 shadow-[0_10px_40px_rgba(0,0,0,0.8)] rounded-xl p-4 w-72 pointer-events-none transform transition-all">
-             <div className="flex flex-col gap-2">
-               <div className="flex items-start gap-2 mb-1">
-                 <Package className="w-5 h-5 text-orange-400 shrink-0 mt-0.5" />
-                 <span className="text-white text-base font-bold leading-tight">{item.produto.descricao}</span>
-               </div>
-               <div className="flex items-center gap-2 text-sm text-zinc-300">
-                 <MapPin className="w-4 h-4 text-zinc-400" />
-                 <span className="font-medium truncate">{item.clientNome}</span>
-               </div>
-               <div className="flex items-center gap-2 text-sm text-zinc-400 mt-2 border-t border-zinc-800 pt-3">
-                 <List className="w-4 h-4" />
-                 <span>Parada {item.stopId}</span>
-                 <span className="mx-1">•</span>
-                 <span>{item.w}x{item.h}x{item.d} cm</span>
-               </div>
-             </div>
-           </div>
+        <Html position={[0, h / 2 + 8, 0]} center zIndexRange={[200, 0]} prepend>
+          <div style={{
+            background: "#18181b",
+            border: "2px solid #3f3f46",
+            borderRadius: "12px",
+            padding: "14px 16px",
+            width: "280px",
+            boxShadow: "0 20px 60px rgba(0,0,0,0.9)",
+            pointerEvents: "none",
+            fontFamily: "sans-serif",
+          }}>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: "10px", marginBottom: "10px" }}>
+              <div style={{ width: "10px", height: "10px", borderRadius: "50%", backgroundColor: color, marginTop: "5px", flexShrink: 0 }} />
+              <span style={{ color: "#ffffff", fontSize: "15px", fontWeight: 700, lineHeight: "1.3" }}>
+                {item.produto.descricao}
+              </span>
+            </div>
+            <div style={{ color: "#a1a1aa", fontSize: "13px", marginBottom: "4px" }}>
+              📍 {item.clientNome}
+            </div>
+            <div style={{ borderTop: "1px solid #3f3f46", marginTop: "10px", paddingTop: "10px", display: "flex", gap: "6px", flexWrap: "wrap" }}>
+              <span style={{ background: "#27272a", color: "#a1a1aa", padding: "2px 8px", borderRadius: "6px", fontSize: "11px" }}>
+                Parada {item.stopId}
+              </span>
+              <span style={{ background: "#27272a", color: "#a1a1aa", padding: "2px 8px", borderRadius: "6px", fontSize: "11px" }}>
+                {item.w}×{item.h}×{item.d} cm
+              </span>
+              <span style={{
+                background: item.zone === "FUNDO" ? "#450a0a" : item.zone === "MEIO" ? "#451a03" : "#052e16",
+                color: item.zone === "FUNDO" ? "#f87171" : item.zone === "MEIO" ? "#fb923c" : "#4ade80",
+                padding: "2px 8px", borderRadius: "6px", fontSize: "11px", fontWeight: 600,
+              }}>
+                {item.zone}
+              </span>
+            </div>
+          </div>
         </Html>
       )}
     </mesh>
@@ -339,6 +356,8 @@ interface ViewerData {
   packed: PackedItem[];
   unfit?: string[];
   occupancy: number;
+  products?: { id: string; descricao: string; comprimentoUtil: string | number; larguraUtil: string | number; alturaUtil: string | number; pesoKg?: string | number | null; sku?: string | null }[];
+  routeClients?: { id: string; nome: string }[];
 }
 
 export default function TruckViewer3DPage() {
@@ -346,6 +365,10 @@ export default function TruckViewer3DPage() {
   const [colorMode, setColorMode] = useState<ColorMode>("client");
   const [hoveredItem, setHoveredItem] = useState<PackedItem | null>(null);
   const [selectedItem, setSelectedItem] = useState<PackedItem | null>(null);
+  const [unfitDetailItem, setUnfitDetailItem] = useState<null | {
+    productId: string; productDesc: string; clientNome: string; stopId: number; qte: number;
+    comprimento: number; largura: number; altura: number; peso: number; sku?: string | null;
+  }>(null);
 
   useEffect(() => {
     const raw = sessionStorage.getItem("truckViewer3DData");
@@ -387,10 +410,10 @@ export default function TruckViewer3DPage() {
     return colors;
   }, [clientMap]);
 
-  // Decodifica os itens que não couberam
+  // Decodifica os itens que não couberam — enriquecido com dados do catálogo de produtos
   const parsedUnfit = useMemo(() => {
     if (!data?.unfit) return [];
-    
+
     interface UnfitGroup {
       productId: string;
       productDesc: string;
@@ -398,22 +421,31 @@ export default function TruckViewer3DPage() {
       clientNome: string;
       stopId: number;
       qte: number;
+      comprimento: number;
+      largura: number;
+      altura: number;
+      peso: number;
+      sku?: string | null;
     }
     const groups: Record<string, UnfitGroup> = {};
-    
+
     for (const name of data.unfit) {
       const parts = name.split("__");
       if (parts.length >= 3) {
         const productId = parts[0];
         const clientId = parts[1];
         const stopId = parseInt(parts[2], 10);
-        
-        const matchingPacked = data.packed.find((p) => p.produto.id === productId);
-        const productDesc = matchingPacked?.produto.descricao || `Item (${productId})`;
-        
-        const matchingClient = data.packed.find((p) => p.clientId === clientId);
-        const clientNome = matchingClient?.clientNome || `Cliente (${clientId})`;
-        
+
+        // Resolve produto — primeiro do catálogo completo, depois de packed
+        const catalogProduct = data.products?.find(p => p.id === productId);
+        const packedProduct = data.packed.find(p => p.produto.id === productId)?.produto;
+        const productDesc = catalogProduct?.descricao || packedProduct?.descricao || `Produto (${productId.slice(0, 8)})`;
+
+        // Resolve cliente — do routeClients ou packed
+        const catalogClient = data.routeClients?.find(c => c.id === clientId);
+        const packedClient = data.packed.find(p => p.clientId === clientId);
+        const clientNome = catalogClient?.nome || packedClient?.clientNome || `Cliente (${clientId.slice(0, 8)})`;
+
         const key = `${productId}__${clientId}`;
         if (groups[key]) {
           groups[key].qte++;
@@ -425,6 +457,11 @@ export default function TruckViewer3DPage() {
             clientNome,
             stopId,
             qte: 1,
+            comprimento: Number(catalogProduct?.comprimentoUtil || packedProduct?.comprimentoUtil || 0),
+            largura:     Number(catalogProduct?.larguraUtil    || packedProduct?.larguraUtil    || 0),
+            altura:      Number(catalogProduct?.alturaUtil     || packedProduct?.alturaUtil     || 0),
+            peso:        Number(catalogProduct?.pesoKg         || packedProduct?.pesoKg         || 0),
+            sku:         catalogProduct?.sku,
           };
         }
       }
@@ -579,33 +616,52 @@ export default function TruckViewer3DPage() {
             </div>
           </div>
 
-          {/* Unfit Alert */}
+          {/* Unfit Report — clicável */}
           {parsedUnfit.length > 0 && (
             <div className="px-5 py-5 border-b border-red-950/60 bg-red-950/10">
-              <div className="flex items-center gap-2.5 mb-4">
-                <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-red-500/20 shrink-0">
-                  <AlertTriangle className="size-4 text-red-400" />
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-red-500/20 shrink-0">
+                    <AlertTriangle className="size-4 text-red-400" />
+                  </div>
+                  <div>
+                    <p className="text-red-300 font-bold text-sm leading-tight">
+                      {unfit.length} {unfit.length === 1 ? "item não coube" : "itens não couberam"}
+                    </p>
+                    <p className="text-zinc-500 text-[10px] mt-0.5">Clique para ver detalhes</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-red-300 font-bold text-sm leading-tight">
-                    {unfit.length} {unfit.length === 1 ? "item não coube" : "itens não couberam"}
-                  </p>
-                  <p className="text-zinc-500 text-[10px] mt-0.5">Volume ou peso excedido</p>
-                </div>
+                <a
+                  href="/cadastros/produtos"
+                  target="_blank"
+                  className="text-[10px] text-orange-400 hover:text-orange-300 underline underline-offset-2 whitespace-nowrap"
+                >
+                  Ver catálogo →
+                </a>
               </div>
 
-              <div className="space-y-2.5 max-h-52 overflow-y-auto">
+              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                 {parsedUnfit.map((item, idx) => (
-                  <div key={idx} className="bg-red-950/40 rounded-xl p-3.5 border border-red-900/30 flex justify-between items-start gap-3">
+                  <button
+                    key={idx}
+                    onClick={() => setUnfitDetailItem(item)}
+                    className="w-full text-left bg-red-950/40 hover:bg-red-950/70 active:scale-[0.98] rounded-xl p-3.5 border border-red-900/30 hover:border-red-700/60 transition-all flex justify-between items-start gap-3 group cursor-pointer"
+                  >
                     <div className="flex-1 min-w-0">
-                      <p className="text-red-200 font-semibold text-xs leading-snug">{item.productDesc}</p>
-                      <div className="flex items-center gap-1.5 mt-1.5">
+                      <p className="text-red-200 group-hover:text-red-100 font-semibold text-xs leading-snug">{item.productDesc}</p>
+                      <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                         <span className="bg-red-900/40 text-red-300 font-bold px-1.5 py-0.5 rounded text-[9px]">Parada {item.stopId}</span>
                         <span className="text-zinc-500 text-[10px] truncate">{item.clientNome}</span>
                       </div>
+                      {item.comprimento > 0 && (
+                        <p className="text-zinc-600 text-[9px] mt-1">{item.comprimento}×{item.largura}×{item.altura} cm</p>
+                      )}
                     </div>
-                    <span className="bg-red-600 text-white font-extrabold px-2 py-1 rounded-lg text-[11px] shrink-0 self-center">×{item.qte}</span>
-                  </div>
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <span className="bg-red-600 text-white font-extrabold px-2 py-1 rounded-lg text-[11px]">×{item.qte}</span>
+                      <span className="text-zinc-600 text-[9px] group-hover:text-zinc-400 transition-colors">detalhes →</span>
+                    </div>
+                  </button>
                 ))}
               </div>
             </div>
@@ -718,6 +774,112 @@ export default function TruckViewer3DPage() {
           <span>👆 Clicar · Selecionar</span>
         </div>
       </div>
+
+      {/* ── Modal: Detalhes do Item Excedente ──────────────────────────── */}
+      {unfitDetailItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm"
+          onClick={() => setUnfitDetailItem(null)}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              background: "#ffffff",
+              borderRadius: "16px",
+              boxShadow: "0 25px 80px rgba(0,0,0,0.5)",
+              width: "440px",
+              maxWidth: "90vw",
+              overflow: "hidden",
+              fontFamily: "sans-serif",
+            }}
+          >
+            {/* Header */}
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", padding: "24px 24px 16px", borderBottom: "1px solid #f1f5f9" }}>
+              <div style={{ display: "flex", alignItems: "flex-start", gap: "12px" }}>
+                <div style={{ width: 40, height: 40, borderRadius: 12, background: "#fee2e2", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                  <AlertTriangle style={{ width: 20, height: 20, color: "#ef4444" }} />
+                </div>
+                <div>
+                  <h2 style={{ color: "#0f172a", fontWeight: 700, fontSize: 16, lineHeight: "1.3", margin: 0 }}>{unfitDetailItem.productDesc}</h2>
+                  {unfitDetailItem.sku && <p style={{ color: "#94a3b8", fontSize: 12, margin: "4px 0 0" }}>SKU: {unfitDetailItem.sku}</p>}
+                </div>
+              </div>
+              <button onClick={() => setUnfitDetailItem(null)} style={{ background: "none", border: "none", cursor: "pointer", color: "#94a3b8", fontSize: 20, lineHeight: 1, marginTop: 2 }}>✕</button>
+            </div>
+
+            {/* Body */}
+            <div style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
+
+              {/* Destino + Quantidade */}
+              <div style={{ display: "flex", alignItems: "center", gap: 12, background: "#f8fafc", borderRadius: 12, padding: "14px 16px", border: "1px solid #e2e8f0" }}>
+                <MapPin style={{ width: 16, height: 16, color: "#ea580c", flexShrink: 0 }} />
+                <div>
+                  <p style={{ color: "#64748b", fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", margin: "0 0 2px" }}>Destino</p>
+                  <p style={{ color: "#0f172a", fontWeight: 700, fontSize: 14, margin: 0 }}>{unfitDetailItem.clientNome}</p>
+                  <p style={{ color: "#94a3b8", fontSize: 12, margin: "2px 0 0" }}>Parada {unfitDetailItem.stopId}</p>
+                </div>
+                <div style={{ marginLeft: "auto", textAlign: "right" }}>
+                  <p style={{ color: "#64748b", fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", margin: "0 0 2px" }}>Excedentes</p>
+                  <p style={{ color: "#ef4444", fontWeight: 900, fontSize: 28, lineHeight: 1, margin: 0 }}>{unfitDetailItem.qte}</p>
+                  <p style={{ color: "#94a3b8", fontSize: 10, margin: "2px 0 0" }}>unidades</p>
+                </div>
+              </div>
+
+              {/* Dimensões */}
+              {unfitDetailItem.comprimento > 0 && (
+                <div>
+                  <p style={{ color: "#64748b", fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", margin: "0 0 8px" }}>Dimensões</p>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+                    {[["Comprimento", unfitDetailItem.comprimento], ["Largura", unfitDetailItem.largura], ["Altura", unfitDetailItem.altura]].map(([label, val]) => (
+                      <div key={String(label)} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: "10px 8px", textAlign: "center" }}>
+                        <p style={{ color: "#94a3b8", fontSize: 9, fontWeight: 600, margin: "0 0 4px" }}>{label}</p>
+                        <p style={{ color: "#0f172a", fontWeight: 700, fontSize: 14, margin: 0 }}>{val} cm</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Peso + Volume */}
+              <div style={{ display: "flex", gap: 8 }}>
+                {unfitDetailItem.peso > 0 && (
+                  <div style={{ flex: 1, background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: "10px 12px", display: "flex", alignItems: "center", gap: 8 }}>
+                    <Package style={{ width: 14, height: 14, color: "#94a3b8" }} />
+                    <span style={{ color: "#64748b", fontSize: 12 }}>Peso</span>
+                    <span style={{ color: "#0f172a", fontWeight: 700, fontSize: 14, marginLeft: "auto" }}>{unfitDetailItem.peso} kg</span>
+                  </div>
+                )}
+                {unfitDetailItem.comprimento > 0 && (
+                  <div style={{ flex: 1, background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: "10px 12px", display: "flex", alignItems: "center", gap: 8 }}>
+                    <Info style={{ width: 14, height: 14, color: "#94a3b8" }} />
+                    <span style={{ color: "#64748b", fontSize: 12 }}>Volume</span>
+                    <span style={{ color: "#0f172a", fontWeight: 700, fontSize: 14, marginLeft: "auto" }}>
+                      {((unfitDetailItem.comprimento * unfitDetailItem.largura * unfitDetailItem.altura) / 1_000_000).toFixed(3)} m³
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div style={{ padding: "0 24px 24px", display: "flex", gap: 10 }}>
+              <button
+                onClick={() => setUnfitDetailItem(null)}
+                style={{ flex: 1, padding: "10px", borderRadius: 10, border: "1px solid #e2e8f0", background: "#ffffff", color: "#64748b", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
+              >
+                Fechar
+              </button>
+              <a
+                href="/cadastros/produtos"
+                target="_blank"
+                style={{ flex: 1, padding: "10px", borderRadius: 10, background: "#ea580c", color: "#ffffff", fontSize: 13, fontWeight: 700, textAlign: "center", textDecoration: "none" }}
+              >
+                Ver no Catálogo →
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

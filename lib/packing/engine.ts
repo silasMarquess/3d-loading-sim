@@ -1,5 +1,3 @@
-import { pack3D, RotationType } from "binpackingjs/3d";
-
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface Vehicle {
@@ -16,6 +14,13 @@ export interface Product {
   comprimentoUtil: string | number; // cm
   larguraUtil: string | number;     // cm
   alturaUtil: string | number;      // cm
+  pesoKg?: string | number | null;
+  // Legacy fields — kept for type compatibility only, not used by engine
+  podeDeitar?: boolean | null;
+  podeDeLado?: boolean | null;
+  faceObrigatoriaCima?: string | null;
+  limiteCargaSobreProdutoKg?: string | number | null;
+  paddingLogisticoMm?: string | number | null;
 }
 
 export interface ClientMapData {
@@ -36,36 +41,35 @@ export interface ClientItems {
 export type Zone = "FUNDO" | "MEIO" | "PORTA";
 
 export interface PackedItem {
-  id: string;          // único: produtoId + clientIndex + itemIndex
+  id: string;
   clientId: string;
   clientNome: string;
   stopId: number;      // 1 = primeira parada (PORTA), n = última (FUNDO)
   produto: Product;
-  quantidade: number;  // quantidade deste grupo (sempre 1 no resultado empacotado individual)
-  // Posição no baú (cm) retornada pelo packer
+  quantidade: number;
   x: number;
   y: number;
   z: number;
-  // Dimensões finais usadas
   w: number;
   h: number;
   d: number;
-  // Zona simplificada para o carregador
   zone: Zone;
-  zoneColor: string;   // hex
+  zoneColor: string;
 }
 
 export interface PackingResult {
   packed: PackedItem[];
-  unfit: string[];     // nomes de itens que não couberam
-  occupancy: number;   // 0-100%
-  totalVolumePacked: number;  // cm³
-  vehicleVolume: number;      // cm³
+  unfit: string[];
+  occupancy: number;         // 0–100%
+  totalVolumePacked: number; // cm³
+  vehicleVolume: number;     // cm³
+  totalWeightPacked: number; // kg
+  weightLimitExceeded: boolean;
 }
 
 // ─── Modos de Empacotamento ──────────────────────────────────────────────────
 
-export type PackingMode = "eficiente" | "pratica" | "rapida";
+export type PackingMode = "eficiente" | "pratica";
 
 export const PACKING_MODES: Record<PackingMode, {
   label: string;
@@ -74,18 +78,13 @@ export const PACKING_MODES: Record<PackingMode, {
 }> = {
   eficiente: {
     label: "Mais Eficiente",
-    description: "Otimiza o espaço ao máximo. Itens podem ficar em pé, de lado ou deitados.",
+    description: "Máximo aproveitamento de espaço. Todas as rotações permitidas.",
     icon: "📦",
   },
   pratica: {
     label: "Mais Prática",
-    description: "Itens ficam em posições fáceis de montar. Giro horizontal permitido.",
+    description: "Rotação horizontal apenas. Fácil de montar na prática.",
     icon: "🔧",
-  },
-  rapida: {
-    label: "Mais Rápida",
-    description: "Itens sempre deitados na posição original. Empilhamento simples e rápido.",
-    icon: "⚡",
   },
 };
 
@@ -103,10 +102,6 @@ function n(v: string | number | null | undefined): number {
   return Number(v) || 0;
 }
 
-/**
- * Determina a zona baseada na posição Z do item no baú.
- * Z cresce do fundo para a porta (convention: 0 = fundo, comprimentoUtil = porta).
- */
 function resolveZone(zPos: number, vehicleDepth: number): Zone {
   const ratio = zPos / vehicleDepth;
   if (ratio < 0.33) return "FUNDO";
@@ -114,7 +109,91 @@ function resolveZone(zPos: number, vehicleDepth: number): Zone {
   return "PORTA";
 }
 
-// ─── Motor Principal Simplificado ─────────────────────────────────────────────
+function overlaps1D(min1: number, size1: number, min2: number, size2: number): boolean {
+  return min1 < min2 + size2 && min1 + size1 > min2;
+}
+
+function intersects3D(
+  x1: number, y1: number, z1: number, w1: number, h1: number, d1: number,
+  x2: number, y2: number, z2: number, w2: number, h2: number, d2: number
+): boolean {
+  return (
+    x1 < x2 + w2 && x1 + w1 > x2 &&
+    y1 < y2 + h2 && y1 + h1 > y2 &&
+    z1 < z2 + d2 && z1 + d1 > z2
+  );
+}
+
+/**
+ * Gravity drop: calcula o menor Y válido onde o item "cai" ao ser solto
+ * na posição (cx, cz) com footprint (pw × pd).
+ * O item desce até o topo do item mais alto que ele sobrepõe em XZ,
+ * ou até o chão (Y=0) se não houver nada abaixo.
+ */
+function getDropY(
+  cx: number, cz: number,
+  pw: number, pd: number,
+  packed: PackedItem[]
+): number {
+  let maxY = 0;
+  for (const item of packed) {
+    if (overlaps1D(cx, pw, item.x, item.w) && overlaps1D(cz, pd, item.z, item.d)) {
+      maxY = Math.max(maxY, item.y + item.h);
+    }
+  }
+  return maxY;
+}
+
+/**
+ * Verifica se um item na posição (cx, cy, cz) com footprint (pw × pd)
+ * tem suporte físico suficiente.
+ * Após gravity drop, cy deve ser exatamente o topo do que está abaixo,
+ * então o check é apenas: toda a base está apoiada em algo (ou no chão).
+ * Usa MIN_SUPPORT_RATIO para tolerar pequenas arestas em balanço.
+ */
+const MIN_SUPPORT_RATIO = 0.30; // 30% — permissivo para móveis / colchões
+
+function hasSufficientSupport(
+  cx: number, cy: number, cz: number,
+  pw: number, pd: number,
+  packed: PackedItem[]
+): boolean {
+  if (cy === 0) return true; // apoiado no chão
+
+  const baseArea = pw * pd;
+  if (baseArea <= 0) return true;
+
+  let supportedArea = 0;
+  for (const item of packed) {
+    // O topo do item deve coincidir com cy (tolerância 0.5 cm)
+    if (Math.abs(item.y + item.h - cy) > 0.5) continue;
+
+    const xO = Math.max(0, Math.min(cx + pw, item.x + item.w) - Math.max(cx, item.x));
+    const zO = Math.max(0, Math.min(cz + pd, item.z + item.d) - Math.max(cz, item.z));
+    supportedArea += xO * zO;
+  }
+
+  return supportedArea / baseArea >= MIN_SUPPORT_RATIO;
+}
+
+// ─── All 6 axis-aligned rotations ────────────────────────────────────────────
+// Each tuple is [widthIdx, heightIdx, depthIdx] from the original [W, H, D]
+
+const ALL_ROTATIONS: [number, number, number][] = [
+  [0, 1, 2], // WHD — original
+  [0, 2, 1], // WDH
+  [1, 0, 2], // HWD
+  [1, 2, 0], // HDW
+  [2, 0, 1], // DWH
+  [2, 1, 0], // DHW
+];
+
+const ROTATIONS_BY_MODE: Record<PackingMode, [number, number, number][]> = {
+  eficiente: ALL_ROTATIONS,
+  pratica:   [[0, 1, 2], [0, 2, 1]], // horizontal spin only
+};
+
+// ─── Motor Principal ──────────────────────────────────────────────────────────
 
 export function computePacking(
   vehicle: Vehicle,
@@ -123,211 +202,204 @@ export function computePacking(
   products: Product[],
   mode: PackingMode = "eficiente"
 ): PackingResult {
-  const vehicleW = n(vehicle.larguraUtil);
-  const vehicleH = n(vehicle.alturaUtil);
-  const vehicleD = n(vehicle.comprimentoUtil);
-  const vehicleVolume = vehicleW * vehicleH * vehicleD;
+  const vW = n(vehicle.larguraUtil);
+  const vH = n(vehicle.alturaUtil);
+  const vD = n(vehicle.comprimentoUtil);
+  const maxKg = n(vehicle.capacidadeKg);
+  const vehicleVolume = vW * vH * vD;
 
-  if (vehicleW === 0 || vehicleH === 0 || vehicleD === 0) {
-    return { packed: [], unfit: [], occupancy: 0, totalVolumePacked: 0, vehicleVolume: 0 };
+  if (vW === 0 || vH === 0 || vD === 0) {
+    return {
+      packed: [], unfit: [], occupancy: 0,
+      totalVolumePacked: 0, vehicleVolume: 0,
+      totalWeightPacked: 0, weightLimitExceeded: false,
+    };
   }
 
   const totalStops = routeClients.length;
   const packed: PackedItem[] = [];
   const unfit: string[] = [];
   let totalVolumePacked = 0;
+  let totalWeightPacked = 0;
 
-  // Rotations by mode
-  const rotationsByMode: Record<PackingMode, Array<[number, number, number]>> = {
-    eficiente: [
-      [0, 1, 2], // WHD (Original)
-      [1, 0, 2], // HWD
-      [1, 2, 0], // HDW
-      [2, 1, 0], // DHW
-      [2, 0, 1], // DWH
-      [0, 2, 1], // WDH
-    ],
-    pratica: [
-      [0, 1, 2], // WHD (Original)
-      [0, 2, 1], // WDH (Horizontal spin 90deg)
-    ],
-    rapida: [
-      [0, 1, 2], // WHD (No rotation)
-    ],
-  };
+  const rotations = ROTATIONS_BY_MODE[mode];
 
-  const allowedRotations = rotationsByMode[mode];
+  // Extreme-point candidates — start at the truck origin
+  let candidates: [number, number, number][] = [[0, 0, 0]];
 
-  // Helper 2D overlap checker
-  function overlaps2D(min1: number, size1: number, min2: number, size2: number): boolean {
-    return min1 < min2 + size2 && min1 + size1 > min2;
-  }
-
-  // Helper 3D intersection checker
-  function intersects3D(
-    x1: number, y1: number, z1: number, w1: number, h1: number, d1: number,
-    x2: number, y2: number, z2: number, w2: number, h2: number, d2: number
-  ): boolean {
-    return (
-      x1 < x2 + w2 && x1 + w1 > x2 &&
-      y1 < y2 + h2 && y1 + h1 > y2 &&
-      z1 < z2 + d2 && z1 + d1 > z2
-    );
-  }
-
-  // Extreme Points (Corner points) for the truck
-  let candidatePoints: Array<[number, number, number]> = [[0, 0, 0]];
-
-  // Process clients sequentially from last stop (FUNDO, packed first) to first stop (PORTA, packed last)
+  // ── Process stops from last → first (LIFO: last stop = deepest in truck) ──
+  // stopId=1 → primeiro a descarregar → fica perto da PORTA (Z alto)
+  // stopId=N → último a descarregar → fica no FUNDO (Z baixo / Z=0)
   for (let i = totalStops - 1; i >= 0; i--) {
     const client = routeClients[i];
-    const stopId = i + 1; // 1-indexed
+    const stopId = i + 1; // 1-indexed; stopId=1 é descarregado primeiro (porta)
+
     const items = clientItems[client.id] || [];
 
-    // Gather individual items for this client
-    interface ClientBox {
+    interface Box {
       name: string;
-      w: number;
-      h: number;
-      d: number;
-      produto: Product;
+      dims: [number, number, number]; // original [W, H, D]
+      weight: number;
+      product: Product;
     }
-    const itemsForClient: ClientBox[] = [];
 
+    const boxes: Box[] = [];
     for (const item of items) {
-      const product = products.find((p) => p.id === item.produtoId);
+      const product = products.find(p => p.id === item.produtoId);
       if (!product) continue;
-
       const w = Math.max(1, n(product.larguraUtil));
       const h = Math.max(1, n(product.alturaUtil));
       const d = Math.max(1, n(product.comprimentoUtil));
-
+      const weight = n(product.pesoKg);
       for (let q = 0; q < item.quantidade; q++) {
-        itemsForClient.push({
+        boxes.push({
           name: `${product.id}__${client.id}__${stopId}__${q}`,
-          w,
-          h,
-          d,
-          produto: product,
+          dims: [w, h, d],
+          weight,
+          product,
         });
       }
     }
 
-    if (itemsForClient.length === 0) continue;
+    if (boxes.length === 0) continue;
 
-    // Sort boxes for this client by volume descending to optimize space packing
-    itemsForClient.sort((a, b) => (b.w * b.h * b.d) - (a.w * a.h * a.d));
+    // Larger items first — fill big voids before small gaps
+    boxes.sort((a, b) => (b.dims[0]*b.dims[1]*b.dims[2]) - (a.dims[0]*a.dims[1]*a.dims[2]));
 
-    // Try to pack each item of this stop
-    for (const box of itemsForClient) {
-      let bestPoint: [number, number, number] | null = null;
-      let bestRotatedDim: [number, number, number] | null = null;
+    for (const box of boxes) {
 
-      // Sort candidate points: back first (min Z), then bottom (min Y), then left (min X)
-      // This is the Back-Bottom-Left heuristic for stable and realistic loading
-      candidatePoints.sort((a, b) => {
-        if (a[2] !== b[2]) return a[2] - b[2];
+      // ── Rule: Vehicle weight limit (skip if no limit set) ──
+      if (maxKg > 0 && totalWeightPacked + box.weight > maxKg) {
+        unfit.push(box.name);
+        continue;
+      }
+
+      // ── Sort candidates ──
+      // LIFO: stopId=1 → porta (Z alto). stopId=N → fundo (Z baixo).
+      // Dentro do mesmo Z: y crescente (chão primeiro) → x crescente.
+      const placeNearDoor = stopId === 1;
+      candidates.sort((a, b) => {
+        // Prioridade principal: Z
+        const zCmp = placeNearDoor ? b[2] - a[2] : a[2] - b[2];
+        if (zCmp !== 0) return zCmp;
+        // Secundária: y crescente (bottom-up)
         if (a[1] !== b[1]) return a[1] - b[1];
+        // Terciária: x crescente
         return a[0] - b[0];
       });
 
-      // Search for the first valid candidate point and rotation
-      pointLoop: for (const [cx, cy, cz] of candidatePoints) {
-        for (const rot of allowedRotations) {
-          const originalDims = [box.w, box.h, box.d];
-          const pw = originalDims[rot[0]]!;
-          const ph = originalDims[rot[1]]!;
-          const pd = originalDims[rot[2]]!;
+      let placed = false;
 
-          // Constraint 1: Check if box fits inside truck boundary
-          if (cx + pw > vehicleW || cy + ph > vehicleH || cz + pd > vehicleD) {
-            continue;
-          }
+      // Unique (cx, cz) pairs extraídos dos candidatos para evitar
+      // recalcular gravity drop repetidamente para o mesmo XZ
+      const triedXZ = new Set<string>();
+      const xzList: [number, number][] = [];
+      for (const [cx, , cz] of candidates) {
+        const key = `${cx},${cz}`;
+        if (!triedXZ.has(key)) { triedXZ.add(key); xzList.push([cx, cz]); }
+      }
 
-          // Constraint 2: Check for 3D intersection with any already packed items
-          let hasIntersection = false;
+      pointLoop: for (const [cx, cz] of xzList) {
+        for (const rot of rotations) {
+          const [d0, d1, d2] = box.dims;
+          const all = [d0, d1, d2];
+          const pw = all[rot[0]]!;
+          const ph = all[rot[1]]!;
+          const pd = all[rot[2]]!;
+
+          // ─── Gravity drop: item cai para a superfície mais alta abaixo ───
+          const cy = getDropY(cx, cz, pw, pd, packed);
+
+          // ① Stays inside truck
+          if (cx + pw > vW || cy + ph > vH || cz + pd > vD) continue;
+
+          // ② No 3D overlap with packed items
+          let collision = false;
           for (const item of packed) {
             if (intersects3D(cx, cy, cz, pw, ph, pd, item.x, item.y, item.z, item.w, item.h, item.d)) {
-              hasIntersection = true;
+              collision = true;
               break;
             }
           }
-          if (hasIntersection) continue;
+          if (collision) continue;
 
-          // Constraint 3: Strict LIFO check
-          // If this new item overlaps horizontally/vertically in projection with any already packed item,
-          // it must be loaded IN FRONT of it (larger or equal Z coordinate).
-          // Packed items of LATER stops are already in 'packed' (as we iterate stops from last to first).
-          let violatesLIFO = false;
+          // ③ Suporte mínimo: ao menos MIN_SUPPORT_RATIO da base apoiada
+          if (!hasSufficientSupport(cx, cy, cz, pw, pd, packed)) continue;
+
+          // ④ LIFO: item de parada anterior (porta) não pode estar ATRÁS
+          //    de item de parada posterior (fundo) com sobreposição em XY.
+          let lifoViolation = false;
           for (const item of packed) {
-            if (item.stopId > stopId) { // Item belongs to a later stop (discharged later, should be closer to FUNDO)
-              // Overlaps in 2D projection?
-              if (overlaps2D(cx, pw, item.x, item.w) && overlaps2D(cy, ph, item.y, item.h)) {
-                // If the new item is behind or overlaps in depth with the later stop item, it's a violation!
+            if (item.stopId > stopId) {
+              if (
+                overlaps1D(cx, pw, item.x, item.w) &&
+                overlaps1D(cy, ph, item.y, item.h)
+              ) {
                 if (cz < item.z + item.d) {
-                  violatesLIFO = true;
+                  lifoViolation = true;
                   break;
                 }
               }
             }
           }
-          if (violatesLIFO) continue;
+          if (lifoViolation) continue;
 
-          // If we reach here, this point and rotation are 100% valid!
-          bestPoint = [cx, cy, cz];
-          bestRotatedDim = [pw, ph, pd];
+          // ✅ All constraints satisfied — place the item
+          const zone = resolveZone(cz, vD);
+          totalVolumePacked += pw * ph * pd;
+          totalWeightPacked += box.weight;
+
+          packed.push({
+            id: box.name,
+            clientId: client.id,
+            clientNome: client.nome,
+            stopId,
+            produto: box.product,
+            quantidade: 1,
+            x: cx, y: cy, z: cz,
+            w: pw, h: ph, d: pd,
+            zone,
+            zoneColor: ZONE_CONFIG[zone].color,
+          });
+
+          // Novos extreme points: faces do item recém-colocado (Y real)
+          candidates.push(
+            [cx + pw, cy,      cz     ],
+            [cx,      cy + ph, cz     ],
+            [cx,      cy,      cz + pd],
+          );
+
+          // Deduplicate e prune out-of-bounds
+          const seen = new Set<string>();
+          candidates = candidates.filter(([px, py, pz]) => {
+            if (px >= vW || py >= vH || pz >= vD) return false;
+            const key = `${px},${py},${pz}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+
+          placed = true;
           break pointLoop;
         }
       }
 
-      if (bestPoint && bestRotatedDim) {
-        const [bx, by, bz] = bestPoint;
-        const [bw, bh, bd] = bestRotatedDim;
-        const zone = resolveZone(bz, vehicleD);
-
-        totalVolumePacked += bw * bh * bd;
-
-        packed.push({
-          id: box.name,
-          clientId: client.id,
-          clientNome: client.nome,
-          stopId,
-          produto: box.produto,
-          quantidade: 1,
-          x: bx,
-          y: by,
-          z: bz,
-          w: bw,
-          h: bh,
-          d: bd,
-          zone,
-          zoneColor: ZONE_CONFIG[zone].color,
-        });
-
-        // Generate 3 new candidate points from this packed box
-        candidatePoints.push(
-          [bx + bw, by, bz],
-          [bx, by + bh, bz],
-          [bx, by, bz + bd]
-        );
-
-        // Deduplicate candidate points to optimize performance
-        candidatePoints = candidatePoints.filter(
-          (p, idx) => candidatePoints.findIndex(o => o[0] === p[0] && o[1] === p[1] && o[2] === p[2]) === idx
-        );
-
-        // Filter candidate points that are outside truck boundaries
-        candidatePoints = candidatePoints.filter(
-          ([px, py, pz]) => px < vehicleW && py < vehicleH && pz < vehicleD
-        );
-      } else {
-        // Item could not fit under LIFO constraints and space limit
+      if (!placed) {
         unfit.push(box.name);
       }
     }
   }
 
   const occupancy = vehicleVolume > 0 ? (totalVolumePacked / vehicleVolume) * 100 : 0;
+  const weightLimitExceeded = maxKg > 0 && totalWeightPacked > maxKg;
 
-  return { packed, unfit, occupancy, totalVolumePacked, vehicleVolume };
+  return {
+    packed,
+    unfit,
+    occupancy,
+    totalVolumePacked,
+    vehicleVolume,
+    totalWeightPacked,
+    weightLimitExceeded,
+  };
 }

@@ -371,7 +371,7 @@ export default function NovoCarregamentoPage() {
     setTimeout(() => {
       const vehicle = vehicles.find((v) => v.id === selectedVehicle);
       if (!vehicle || routeClients.length === 0) {
-        setPackingResult({ packed: [], unfit: [], occupancy: 0, totalVolumePacked: 0, vehicleVolume: 0 });
+        setPackingResult({ packed: [], unfit: [], occupancy: 0, totalVolumePacked: 0, vehicleVolume: 0, totalWeightPacked: 0, weightLimitExceeded: false });
       } else {
         const result = computePacking(vehicle, routeClients, clientItems, products, packingMode);
         setPackingResult(result);
@@ -399,6 +399,8 @@ export default function NovoCarregamentoPage() {
           packed: result.packed,
           unfit: result.unfit,
           occupancy: result.occupancy,
+          products,        // Catálogo completo para resolver nomes/dims dos itens excedentes
+          routeClients,    // Para resolver nomes de clientes sem item empacotado
         };
         sessionStorage.setItem("truckViewer3DData", JSON.stringify(viewerData));
         window.open("/visualizacao-3d", "_blank");
@@ -790,7 +792,7 @@ export default function NovoCarregamentoPage() {
                    {/* Seletor de Modo de Empacotamento */}
                   <div className="space-y-2 w-full">
                     <label className="text-xs font-medium text-zinc-500 uppercase tracking-wider">Modo de Carregamento</label>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                       {(Object.entries(PACKING_MODES) as [PackingMode, typeof PACKING_MODES[PackingMode]][]).map(([key, mode]) => (
                         <button
                           key={key}

@@ -58,7 +58,7 @@ export function MainLayout({ children }: { children: React.ReactNode }) {
           "flex-1 min-h-0",
           pathname === "/visualizacao-3d"
             ? "p-0 overflow-hidden"
-            : "p-6 pb-10 overflow-y-auto bg-zinc-100/60 dark:bg-zinc-950"
+            : "p-6 pb-10 overflow-y-auto bg-zinc-100 dark:bg-zinc-950"
         )}>
           {children}
         </main>
