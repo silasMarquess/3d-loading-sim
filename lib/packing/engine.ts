@@ -199,14 +199,7 @@ const ROTATIONS_BY_MODE: Record<PackingMode, [number, number, number][]> = {
  * são permitidos (a altura original permanece vertical → rot[1] === 1).
  */
 function getBoxRotations(product: Product, mode: PackingMode): [number, number, number][] {
-  const baseRotations = ROTATIONS_BY_MODE[mode] ?? ALL_ROTATIONS;
-
-  if (product.podeDeitar === false || product.podeDeLado === false) {
-    // Mantém a altura original no eixo Y → rot[1] deve ser o índice 1 (altura)
-    return baseRotations.filter(rot => rot[1] === 1);
-  }
-
-  return baseRotations;
+  return ROTATIONS_BY_MODE[mode] ?? ALL_ROTATIONS;
 }
 
 /**
@@ -222,6 +215,10 @@ function buildCandidateGrid(
 ): [number, number][] {
   const xs = new Set<number>([0]);
   const zs = new Set<number>([0]);
+
+  // Bordas do veículo para garantir empacotamento rente às paredes
+  if (vW - pw >= 0) xs.add(vW - pw);
+  if (vD - pd >= 0) zs.add(vD - pd);
 
   for (const p of packed) {
     // Borda inicial e borda final de cada item como candidato X
