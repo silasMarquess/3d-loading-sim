@@ -193,6 +193,18 @@ const ROTATIONS_BY_MODE: Record<PackingMode, [number, number, number][]> = {
   pratica:   [[0, 1, 2], [0, 2, 1]], // horizontal spin only
 };
 
+function getBoxRotations(product: Product, mode: PackingMode): [number, number, number][] {
+  const baseRotations = ROTATIONS_BY_MODE[mode] || ALL_ROTATIONS;
+
+  // Se o produto não pode deitar ou não pode de lado, a altura original (Y, índice 1) deve ser mantida.
+  // Isso significa que a dimensão empacotada vertical (ph) deve ser a original (rot[1] === 1).
+  if (product.podeDeitar === false || product.podeDeLado === false) {
+    return baseRotations.filter(rot => rot[1] === 1);
+  }
+
+  return baseRotations;
+}
+
 // ─── Motor Principal ──────────────────────────────────────────────────────────
 
 export function computePacking(
@@ -228,8 +240,6 @@ export function computePacking(
   }[] = [];
   let totalVolumePacked = 0;
   let totalWeightPacked = 0;
-
-  const rotations = ROTATIONS_BY_MODE[mode];
 
   // Extreme-point candidates — start at the truck origin
   let candidates: [number, number, number][] = [[0, 0, 0]];
@@ -302,6 +312,8 @@ export function computePacking(
 
       let placed = false;
 
+      const boxRotations = getBoxRotations(box.product, mode);
+
       // Unique (cx, cz) pairs extraídos dos candidatos para evitar
       // recalcular gravity drop repetidamente para o mesmo XZ
       const triedXZ = new Set<string>();
@@ -312,7 +324,7 @@ export function computePacking(
       }
 
       pointLoop: for (const [cx, cz] of xzList) {
-        for (const rot of rotations) {
+        for (const rot of boxRotations) {
           const [d0, d1, d2] = box.dims;
           const all = [d0, d1, d2];
           const pw = all[rot[0]]!;
@@ -338,16 +350,20 @@ export function computePacking(
           // ③ Suporte mínimo: ao menos MIN_SUPPORT_RATIO da base apoiada
           if (!hasSufficientSupport(cx, cy, cz, pw, pd, packed)) continue;
 
-          // ④ LIFO: item de parada anterior (porta) não pode estar ATRÁS
-          //    de item de parada posterior (fundo) com sobreposição em XY.
+          // ④ LIFO rigoroso: nenhum item de parada posterior (fundo) pode estar mais próximo da porta (Z maior)
+          //    do que este item, exceto se este item (parada anterior) for empilhado estritamente no TOPO do posterior.
           let lifoViolation = false;
           for (const item of packed) {
             if (item.stopId > stopId) {
-              if (
-                overlaps1D(cx, pw, item.x, item.w) &&
-                overlaps1D(cy, ph, item.y, item.h)
-              ) {
-                if (cz < item.z + item.d) {
+              if (item.z + item.d > cz) {
+                const overlapX = overlaps1D(cx, pw, item.x, item.w);
+                const overlapZ = overlaps1D(cz, pd, item.z, item.d);
+                if (overlapX && overlapZ) {
+                  if (cy < item.y + item.h) {
+                    lifoViolation = true;
+                    break;
+                  }
+                } else {
                   lifoViolation = true;
                   break;
                 }
@@ -421,9 +437,10 @@ export function computePacking(
     }
 
     let placed = false;
+    const boxRotations = getBoxRotations(box.product, mode);
 
     // Tentamos as rotações permitidas
-    rotLoop: for (const rot of rotations) {
+    rotLoop: for (const rot of boxRotations) {
       const [d0, d1, d2] = box.dims;
       const all = [d0, d1, d2];
       const pw = all[rot[0]]!;
@@ -461,6 +478,10 @@ export function computePacking(
       });
 
       for (const [cx, cz] of xzList) {
+        // No fallback, podemos violar LIFO para encaixar itens, mas NUNCA permitimos
+        // que itens de paradas posteriores (stopId > 1) bloqueiem a zona da PORTA (cz >= vD * 0.67).
+        if (box.stopId > 1 && cz >= vD * 0.67) continue;
+
         // Gravity drop
         const cy = getDropY(cx, cz, pw, pd, packed);
 
