@@ -15,7 +15,6 @@ export interface Product {
   larguraUtil: string | number;     // cm
   alturaUtil: string | number;      // cm
   pesoKg?: string | number | null;
-  // Legacy fields — kept for type compatibility only, not used by engine
   podeDeitar?: boolean | null;
   podeDeLado?: boolean | null;
   faceObrigatoriaCima?: string | null;
@@ -193,16 +192,102 @@ const ROTATIONS_BY_MODE: Record<PackingMode, [number, number, number][]> = {
   pratica:   [[0, 1, 2], [0, 2, 1]], // horizontal spin only
 };
 
+/**
+ * Retorna as rotações permitidas para um produto, respeitando
+ * as restrições físicas de orientação (podeDeitar / podeDeLado).
+ * Se o produto não pode deitar/de-lado, apenas giros no plano horizontal
+ * são permitidos (a altura original permanece vertical → rot[1] === 1).
+ */
 function getBoxRotations(product: Product, mode: PackingMode): [number, number, number][] {
-  const baseRotations = ROTATIONS_BY_MODE[mode] || ALL_ROTATIONS;
+  const baseRotations = ROTATIONS_BY_MODE[mode] ?? ALL_ROTATIONS;
 
-  // Se o produto não pode deitar ou não pode de lado, a altura original (Y, índice 1) deve ser mantida.
-  // Isso significa que a dimensão empacotada vertical (ph) deve ser a original (rot[1] === 1).
   if (product.podeDeitar === false || product.podeDeLado === false) {
+    // Mantém a altura original no eixo Y → rot[1] deve ser o índice 1 (altura)
     return baseRotations.filter(rot => rot[1] === 1);
   }
 
   return baseRotations;
+}
+
+/**
+ * Gera a lista completa de candidatos XZ para um dado (pw, pd),
+ * construindo a grade de todas as fronteiras X e Z dos itens já colocados.
+ * Inclui também o ponto de origem (0,0).
+ * Todos os candidatos resultantes cabem dentro dos limites do baú.
+ */
+function buildCandidateGrid(
+  packed: PackedItem[],
+  pw: number, pd: number,
+  vW: number, vD: number
+): [number, number][] {
+  const xs = new Set<number>([0]);
+  const zs = new Set<number>([0]);
+
+  for (const p of packed) {
+    // Borda inicial e borda final de cada item como candidato X
+    xs.add(p.x);
+    xs.add(p.x + p.w);
+    // Borda recuada para encaixe adjacente (item → lado esquerdo de p)
+    if (p.x - pw >= 0) xs.add(p.x - pw);
+
+    // Borda inicial e borda final de cada item como candidato Z
+    zs.add(p.z);
+    zs.add(p.z + p.d);
+    // Borda recuada
+    if (p.z - pd >= 0) zs.add(p.z - pd);
+  }
+
+  const result: [number, number][] = [];
+  for (const cx of Array.from(xs)) {
+    if (cx + pw > vW) continue;
+    for (const cz of Array.from(zs)) {
+      if (cz + pd > vD) continue;
+      result.push([cx, cz]);
+    }
+  }
+  return result;
+}
+
+/**
+ * Verifica a restrição LIFO correta:
+ * Um item de stopId "anterior" (próximo da porta, stopId menor) NÃO pode
+ * ser colocado ATRÁS (menor Z) de um item de stopId "posterior" (fundo)
+ * SE os dois items se sobrepõem no plano XZ E o novo item não está
+ * totalmente acima do posterior (empilhado).
+ *
+ * Em outras palavras: para remover o item da parada anterior, não deve
+ * ser preciso mover o item da parada posterior — o bloqueio é apenas
+ * por sobreposição física real, não por coluna inteira.
+ */
+function hasLifoViolation(
+  cx: number, cy: number, cz: number,
+  pw: number, ph: number, pd: number,
+  stopId: number,
+  packed: PackedItem[]
+): boolean {
+  for (const item of packed) {
+    // Só checamos itens de paradas posteriores (mais ao fundo)
+    if (item.stopId <= stopId) continue;
+
+    // O item posterior está à frente do novo? (maior Z, mais próximo da porta)
+    // Se o item posterior começa antes do final do novo item em Z → potencial bloqueio
+    if (item.z + item.d <= cz) continue; // posterior está completamente atrás → sem conflito
+
+    // Há sobreposição em X entre o novo item e o posterior?
+    const overlapX = overlaps1D(cx, pw, item.x, item.w);
+    if (!overlapX) continue; // em colunas X diferentes → sem bloqueio de acesso
+
+    // Há sobreposição em Z?
+    const overlapZ = overlaps1D(cz, pd, item.z, item.d);
+    if (!overlapZ) continue; // sem sobreposição em Z → sem conflito
+
+    // Os dois se sobrepõem em XZ. O novo item está abaixo do topo do posterior?
+    // Se cy >= item.y + item.h o novo item está SOBRE o posterior → ok (empilhamento)
+    if (cy < item.y + item.h) {
+      return true; // LIFO violado: o posterior bloqueia a remoção do anterior
+    }
+  }
+  return false;
 }
 
 // ─── Motor Principal ──────────────────────────────────────────────────────────
@@ -241,9 +326,6 @@ export function computePacking(
   let totalVolumePacked = 0;
   let totalWeightPacked = 0;
 
-  // Extreme-point candidates — start at the truck origin
-  let candidates: [number, number, number][] = [[0, 0, 0]];
-
   // ── Phase 1: LIFO-constrained packing ──
   for (let i = totalStops - 1; i >= 0; i--) {
     const client = routeClients[i];
@@ -278,60 +360,60 @@ export function computePacking(
 
     if (boxes.length === 0) continue;
 
-    // Larger items first — fill big voids before small gaps
-    boxes.sort((a, b) => (b.dims[0]*b.dims[1]*b.dims[2]) - (a.dims[0]*a.dims[1]*a.dims[2]));
+    // Ordena itens: maior dimensão máxima primeiro (balanceia volume vs. proporção),
+    // com volume como desempate — garante que itens grandes e "difíceis" entrem primeiro.
+    boxes.sort((a, b) => {
+      const maxA = Math.max(...a.dims);
+      const maxB = Math.max(...b.dims);
+      if (maxB !== maxA) return maxB - maxA;
+      return (b.dims[0] * b.dims[1] * b.dims[2]) - (a.dims[0] * a.dims[1] * a.dims[2]);
+    });
 
     for (const box of boxes) {
 
       // ── Rule: Vehicle weight limit ──
       if (maxKg > 0 && totalWeightPacked + box.weight > maxKg) {
         unfitBoxes.push({
-          name: box.name,
-          dims: box.dims,
-          weight: box.weight,
-          product: box.product,
-          stopId,
-          client,
+          name: box.name, dims: box.dims, weight: box.weight,
+          product: box.product, stopId, client,
         });
         continue;
       }
 
-      // ── Sort candidates ──
-      // LIFO: stopId=1 → porta (Z alto). stopId=N → fundo (Z baixo).
-      // Dentro do mesmo Z: y crescente (chão primeiro) → x crescente.
+      const boxRotations = getBoxRotations(box.product, mode);
+
+      // Estratégia LIFO: paradas próximas da porta (stopId pequeno) preferem
+      // candidatos com Z alto (porta); paradas do fundo preferem Z baixo (fundo).
       const placeNearDoor = stopId === 1;
-      candidates.sort((a, b) => {
-        // Prioridade principal: Z
-        const zCmp = placeNearDoor ? b[2] - a[2] : a[2] - b[2];
-        if (zCmp !== 0) return zCmp;
-        // Secundária: y crescente (bottom-up)
-        if (a[1] !== b[1]) return a[1] - b[1];
-        // Terciária: x crescente
-        return a[0] - b[0];
-      });
 
       let placed = false;
 
-      const boxRotations = getBoxRotations(box.product, mode);
+      // ── Tentamos cada rotação e, para cada uma, a grade completa de candidatos XZ ──
+      rotLoop: for (const rot of boxRotations) {
+        const [d0, d1, d2] = box.dims;
+        const all = [d0, d1, d2];
+        const pw = all[rot[0]]!;
+        const ph = all[rot[1]]!;
+        const pd = all[rot[2]]!;
 
-      // Unique (cx, cz) pairs extraídos dos candidatos para evitar
-      // recalcular gravity drop repetidamente para o mesmo XZ
-      const triedXZ = new Set<string>();
-      const xzList: [number, number][] = [];
-      for (const [cx, , cz] of candidates) {
-        const key = `${cx},${cz}`;
-        if (!triedXZ.has(key)) { triedXZ.add(key); xzList.push([cx, cz]); }
-      }
+        // Gera grade de candidatos XZ específica para este footprint (pw × pd)
+        const xzList = buildCandidateGrid(packed, pw, pd, vW, vD);
 
-      pointLoop: for (const [cx, cz] of xzList) {
-        for (const rot of boxRotations) {
-          const [d0, d1, d2] = box.dims;
-          const all = [d0, d1, d2];
-          const pw = all[rot[0]]!;
-          const ph = all[rot[1]]!;
-          const pd = all[rot[2]]!;
+        // Ordena candidatos: prioridade Z conforme direção LIFO,
+        // secundário Y estimado (chão primeiro — headroom máximo),
+        // terciário X crescente.
+        xzList.sort((a, b) => {
+          const zCmp = placeNearDoor ? b[1] - a[1] : a[1] - b[1];
+          if (zCmp !== 0) return zCmp;
+          // Estima Y drop para desempate: prefere posição mais baixa (menor Y)
+          const yA = getDropY(a[0], a[1], pw, pd, packed);
+          const yB = getDropY(b[0], b[1], pw, pd, packed);
+          if (yA !== yB) return yA - yB;
+          return a[0] - b[0];
+        });
 
-          // ─── Gravity drop: item cai para a superfície mais alta abaixo ───
+        for (const [cx, cz] of xzList) {
+          // ─── Gravity drop ───
           const cy = getDropY(cx, cz, pw, pd, packed);
 
           // ① Stays inside truck
@@ -347,30 +429,12 @@ export function computePacking(
           }
           if (collision) continue;
 
-          // ③ Suporte mínimo: ao menos MIN_SUPPORT_RATIO da base apoiada
+          // ③ Suporte mínimo
           if (!hasSufficientSupport(cx, cy, cz, pw, pd, packed)) continue;
 
-          // ④ LIFO rigoroso: nenhum item de parada posterior (fundo) pode estar mais próximo da porta (Z maior)
-          //    do que este item, exceto se este item (parada anterior) for empilhado estritamente no TOPO do posterior.
-          let lifoViolation = false;
-          for (const item of packed) {
-            if (item.stopId > stopId) {
-              if (item.z + item.d > cz) {
-                const overlapX = overlaps1D(cx, pw, item.x, item.w);
-                const overlapZ = overlaps1D(cz, pd, item.z, item.d);
-                if (overlapX && overlapZ) {
-                  if (cy < item.y + item.h) {
-                    lifoViolation = true;
-                    break;
-                  }
-                } else {
-                  lifoViolation = true;
-                  break;
-                }
-              }
-            }
-          }
-          if (lifoViolation) continue;
+          // ④ LIFO: bloqueia somente se há sobreposição XZ real com item posterior
+          //    E o novo item não está sobre o posterior (empilhado).
+          if (hasLifoViolation(cx, cy, cz, pw, ph, pd, stopId, packed)) continue;
 
           // ✅ All constraints satisfied — place the item
           const zone = resolveZone(cz, vD);
@@ -390,44 +454,23 @@ export function computePacking(
             zoneColor: ZONE_CONFIG[zone].color,
           });
 
-          // Novos extreme points: faces do item recém-colocado (Y real)
-          candidates.push(
-            [cx + pw, cy,      cz     ],
-            [cx,      cy + ph, cz     ],
-            [cx,      cy,      cz + pd],
-          );
-
-          // Deduplicate e prune out-of-bounds
-          const seen = new Set<string>();
-          candidates = candidates.filter(([px, py, pz]) => {
-            if (px >= vW || py >= vH || pz >= vD) return false;
-            const key = `${px},${py},${pz}`;
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          });
-
           placed = true;
-          break pointLoop;
+          break rotLoop;
         }
       }
 
       if (!placed) {
         unfitBoxes.push({
-          name: box.name,
-          dims: box.dims,
-          weight: box.weight,
-          product: box.product,
-          stopId,
-          client,
+          name: box.name, dims: box.dims, weight: box.weight,
+          product: box.product, stopId, client,
         });
       }
     }
   }
 
   // ── Phase 2: Fallback Pass (Encaixe Extra sem LIFO) ──
-  // Para qualquer item que tenha ficado de fora (unfit), tentamos colocá-lo desconsiderando LIFO
-  // para preencher qualquer espaço residual e maximizar o aproveitamento real do baú.
+  // Para itens que ficaram de fora, tentamos colocá-los em qualquer espaço
+  // residual, ignorando LIFO — mas sem bloquear a zona da PORTA para itens do fundo.
   const finalUnfit: string[] = [];
 
   for (const box of unfitBoxes) {
@@ -439,7 +482,6 @@ export function computePacking(
     let placed = false;
     const boxRotations = getBoxRotations(box.product, mode);
 
-    // Tentamos as rotações permitidas
     rotLoop: for (const rot of boxRotations) {
       const [d0, d1, d2] = box.dims;
       const all = [d0, d1, d2];
@@ -447,42 +489,19 @@ export function computePacking(
       const ph = all[rot[1]]!;
       const pd = all[rot[2]]!;
 
-      // Geramos candidatos XZ baseados em todas as bordas (iniciais, finais, reversas) dos itens já colocados
-      const candidateX = new Set<number>([0]);
-      const candidateZ = new Set<number>([0]);
-      for (const p of packed) {
-        if (p.x < vW) candidateX.add(p.x);
-        if (p.x + p.w < vW) candidateX.add(p.x + p.w);
-        if (p.x - pw >= 0) candidateX.add(p.x - pw);
+      // Grade completa de candidatos XZ para este footprint
+      const xzList = buildCandidateGrid(packed, pw, pd, vW, vD);
 
-        if (p.z < vD) candidateZ.add(p.z);
-        if (p.z + p.d < vD) candidateZ.add(p.z + p.d);
-        if (p.z - pd >= 0) candidateZ.add(p.z - pd);
-      }
-
-      const cxList = Array.from(candidateX).filter(cx => cx + pw <= vW);
-      const czList = Array.from(candidateZ).filter(cz => cz + pd <= vD);
-
-      const xzList: [number, number][] = [];
-      for (const cx of cxList) {
-        for (const cz of czList) {
-          xzList.push([cx, cz]);
-        }
-      }
-
-      // Prioriza Z crescente (fundo para porta) para preencher buracos profundos primeiro,
-      // depois X crescente para ordenação uniforme.
+      // No fallback, priorizamos preencher da frente (fundo) para trás (porta)
       xzList.sort((a, b) => {
-        if (a[1] !== b[1]) return a[1] - b[1];
+        if (a[1] !== b[1]) return a[1] - b[1]; // Z crescente (fundo primeiro)
         return a[0] - b[0];
       });
 
       for (const [cx, cz] of xzList) {
-        // No fallback, podemos violar LIFO para encaixar itens, mas NUNCA permitimos
-        // que itens de paradas posteriores (stopId > 1) bloqueiem a zona da PORTA (cz >= vD * 0.67).
+        // Itens de paradas posteriores (fundo) NÃO entram na zona da PORTA
         if (box.stopId > 1 && cz >= vD * 0.67) continue;
 
-        // Gravity drop
         const cy = getDropY(cx, cz, pw, pd, packed);
 
         // ① Limites de altura
@@ -501,7 +520,7 @@ export function computePacking(
         // ③ Suporte mínimo
         if (!hasSufficientSupport(cx, cy, cz, pw, pd, packed)) continue;
 
-        // ✅ Encaixe efetuado com sucesso!
+        // ✅ Encaixe!
         const zone = resolveZone(cz, vD);
         totalVolumePacked += pw * ph * pd;
         totalWeightPacked += box.weight;
