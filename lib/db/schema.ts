@@ -12,11 +12,6 @@ import {
 import { relations } from "drizzle-orm";
 
 // Enums
-export const faceObrigatoriaCimaEnum = pgEnum("face_obrigatoria_cima", [
-  "TOP",
-  "BOTTOM",
-  "ANY",
-]);
 
 // Tabelas
 
@@ -36,14 +31,7 @@ export const products = pgTable("products", {
   comprimentoUtil: decimal("comprimento_util").notNull(),
   larguraUtil: decimal("largura_util").notNull(),
   alturaUtil: decimal("altura_util").notNull(),
-  paddingLogisticoMm: decimal("padding_logistico_mm"),
   pesoKg: decimal("peso_kg").notNull(),
-  podeDeitar: boolean("pode_deitar").default(false),
-  podeDeLado: boolean("pode_de_lado").default(false),
-  faceObrigatoriaCima: faceObrigatoriaCimaEnum("face_obrigatoria_cima").default(
-    "ANY"
-  ),
-  limiteCargaSobreProdutoKg: decimal("limite_carga_sobre_produto_kg"),
 });
 
 export const cidades = pgTable("cidades", {

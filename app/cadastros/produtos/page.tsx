@@ -24,11 +24,6 @@ const productSchema = z.object({
   larguraUtil: z.coerce.number().positive("Deve ser maior que zero"),
   alturaUtil: z.coerce.number().positive("Deve ser maior que zero"),
   pesoKg: z.coerce.number().positive("Deve ser maior que zero"),
-  podeDeitar: z.boolean().default(false),
-  podeDeLado: z.boolean().default(false),
-  paddingLogisticoMm: z.coerce.number().optional(),
-  faceObrigatoriaCima: z.enum(["TOP", "BOTTOM", "ANY"]).default("ANY"),
-  limiteCargaSobreProdutoKg: z.coerce.number().optional(),
 })
 
 type ProductFormData = z.infer<typeof productSchema>
@@ -43,8 +38,6 @@ export const dummyProducts = [
     larguraUtil: 138,
     alturaUtil: 30,
     pesoKg: 25,
-    podeDeitar: true,
-    podeDeLado: true,
   },
   {
     id: "2",
@@ -54,8 +47,6 @@ export const dummyProducts = [
     larguraUtil: 88,
     alturaUtil: 20,
     pesoKg: 15,
-    podeDeitar: true,
-    podeDeLado: true,
   },
   {
     id: "3",
@@ -65,8 +56,6 @@ export const dummyProducts = [
     larguraUtil: 40,
     alturaUtil: 12,
     pesoKg: 1.5,
-    podeDeitar: true,
-    podeDeLado: true,
   },
 ]
 
@@ -94,11 +83,6 @@ export default function ProdutosPage() {
     formState: { errors },
   } = useForm<ProductFormData>({
     resolver: zodResolver(productSchema),
-    defaultValues: {
-      podeDeitar: false,
-      podeDeLado: false,
-      faceObrigatoriaCima: "ANY",
-    }
   })
 
   const onSubmit = (data: ProductFormData) => {
@@ -145,11 +129,6 @@ export default function ProdutosPage() {
               larguraUtil: 0,
               alturaUtil: 0,
               pesoKg: 0,
-              podeDeitar: false,
-              podeDeLado: false,
-              paddingLogisticoMm: undefined,
-              faceObrigatoriaCima: "ANY",
-              limiteCargaSobreProdutoKg: undefined,
             })
           }
         }}>
@@ -208,36 +187,7 @@ export default function ProdutosPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium mb-1">Padding Logístico (mm)</label>
-                  <Input type="number" {...register("paddingLogisticoMm")} placeholder="Ex: 5" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Limite de Carga (kg)</label>
-                  <Input type="number" step="0.1" {...register("limiteCargaSobreProdutoKg")} placeholder="Ex: 100" />
-                </div>
-              </div>
 
-              <div>
-                <label className="block text-sm font-medium mb-1">Face Obrigatória para Cima</label>
-                <select {...register("faceObrigatoriaCima")} className="flex h-9 w-full rounded-md border border-input bg-white dark:bg-zinc-900 px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50">
-                  <option value="ANY">Qualquer (ANY)</option>
-                  <option value="TOP">Topo (TOP)</option>
-                  <option value="BOTTOM">Base (BOTTOM)</option>
-                </select>
-              </div>
-
-              <div className="flex gap-6 pt-2">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" {...register("podeDeitar")} className="rounded border-zinc-300 text-orange-600 focus:ring-orange-500" />
-                  <span className="text-sm font-medium">Pode deitar</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" {...register("podeDeLado")} className="rounded border-zinc-300 text-orange-600 focus:ring-orange-500" />
-                  <span className="text-sm font-medium">Pode ficar de lado</span>
-                </label>
-              </div>
 
               <div className="flex justify-end gap-2 pt-4">
                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
@@ -263,17 +213,7 @@ export default function ProdutosPage() {
                 <p className="text-sm text-zinc-500 dark:text-zinc-400">
                   Peso: {product.pesoKg} kg
                 </p>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Giro: {product.podeDeitar ? "Sim" : "Não"} | Lado: {product.podeDeLado ? "Sim" : "Não"}
-                </p>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Padding: {product.paddingLogisticoMm ? `${product.paddingLogisticoMm} mm` : "N/D"} | Face: {product.faceObrigatoriaCima || "ANY"}
-                </p>
-                {product.limiteCargaSobreProdutoKg && (
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Limite Carga: {product.limiteCargaSobreProdutoKg} kg
-                  </p>
-                )}
+
               </div>
             </div>
             

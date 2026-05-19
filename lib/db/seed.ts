@@ -9,8 +9,6 @@ const productData = [
     larguraUtil: "88",
     alturaUtil: "14",
     pesoKg: "10",
-    podeDeitar: true,
-    podeDeLado: true,
   },
   {
     sku: "COLCHAO-SOLTEIRO-D33",
@@ -19,8 +17,6 @@ const productData = [
     larguraUtil: "88",
     alturaUtil: "17",
     pesoKg: "12",
-    podeDeitar: true,
-    podeDeLado: true,
   },
   {
     sku: "COLCHAO-SOLTEIRO-D45",
@@ -29,8 +25,6 @@ const productData = [
     larguraUtil: "88",
     alturaUtil: "20",
     pesoKg: "15",
-    podeDeitar: true,
-    podeDeLado: true,
   },
   {
     sku: "COLCHAO-SOLTEIRO-MOLAS",
@@ -39,8 +33,6 @@ const productData = [
     larguraUtil: "88",
     alturaUtil: "25",
     pesoKg: "18",
-    podeDeitar: false,
-    podeDeLado: false,
   },
   {
     sku: "COLCHAO-CASAL-D28",
@@ -49,8 +41,6 @@ const productData = [
     larguraUtil: "138",
     alturaUtil: "14",
     pesoKg: "15",
-    podeDeitar: true,
-    podeDeLado: true,
   },
   {
     sku: "COLCHAO-CASAL-D33",
@@ -59,8 +49,6 @@ const productData = [
     larguraUtil: "138",
     alturaUtil: "17",
     pesoKg: "18",
-    podeDeitar: true,
-    podeDeLado: true,
   },
   {
     sku: "COLCHAO-CASAL-D45",
@@ -69,8 +57,6 @@ const productData = [
     larguraUtil: "138",
     alturaUtil: "20",
     pesoKg: "22",
-    podeDeitar: true,
-    podeDeLado: true,
   },
   {
     sku: "COLCHAO-CASAL-MOLAS",
@@ -79,8 +65,6 @@ const productData = [
     larguraUtil: "138",
     alturaUtil: "26",
     pesoKg: "25",
-    podeDeitar: false,
-    podeDeLado: false,
   },
   {
     sku: "COLCHAO-QUEEN-MOLAS",
@@ -89,8 +73,6 @@ const productData = [
     larguraUtil: "158",
     alturaUtil: "30",
     pesoKg: "30",
-    podeDeitar: false,
-    podeDeLado: false,
   },
   {
     sku: "COLCHAO-KING-MOLAS",
@@ -99,8 +81,6 @@ const productData = [
     larguraUtil: "193",
     alturaUtil: "32",
     pesoKg: "35",
-    podeDeitar: false,
-    podeDeLado: false,
   },
   {
     sku: "TRAVESSEIRO-NASA",
@@ -109,8 +89,6 @@ const productData = [
     larguraUtil: "70",
     alturaUtil: "12",
     pesoKg: "1.5",
-    podeDeitar: true,
-    podeDeLado: true,
   },
   {
     sku: "TRAVESSEIRO-FIBRA",
@@ -119,8 +97,6 @@ const productData = [
     larguraUtil: "70",
     alturaUtil: "15",
     pesoKg: "1",
-    podeDeitar: true,
-    podeDeLado: true,
   },
   {
     sku: "PROTETOR-SOLTEIRO",
@@ -129,8 +105,6 @@ const productData = [
     larguraUtil: "88",
     alturaUtil: "1",
     pesoKg: "0.5",
-    podeDeitar: true,
-    podeDeLado: true,
   },
   {
     sku: "PROTETOR-CASAL",
@@ -139,8 +113,6 @@ const productData = [
     larguraUtil: "138",
     alturaUtil: "1",
     pesoKg: "0.8",
-    podeDeitar: true,
-    podeDeLado: true,
   },
   {
     sku: "BASE-BOX-SOLTEIRO",
@@ -149,8 +121,6 @@ const productData = [
     larguraUtil: "88",
     alturaUtil: "30",
     pesoKg: "20",
-    podeDeitar: false,
-    podeDeLado: false,
   },
   {
     sku: "BASE-BOX-CASAL",
@@ -159,8 +129,6 @@ const productData = [
     larguraUtil: "138",
     alturaUtil: "30",
     pesoKg: "30",
-    podeDeitar: false,
-    podeDeLado: false,
   },
   {
     sku: "CABECEIRA-SOLTEIRO",
@@ -169,8 +137,6 @@ const productData = [
     larguraUtil: "90",
     alturaUtil: "120",
     pesoKg: "8",
-    podeDeDeitar: false,
-    podeDeLado: false,
   },
   {
     sku: "CABECEIRA-CASAL",
@@ -179,8 +145,6 @@ const productData = [
     larguraUtil: "140",
     alturaUtil: "120",
     pesoKg: "12",
-    podeDeDeitar: false,
-    podeDeLado: false,
   },
   {
     sku: "SAIA-BOX-SOLTEIRO",
@@ -189,8 +153,6 @@ const productData = [
     larguraUtil: "88",
     alturaUtil: "30",
     pesoKg: "0.5",
-    podeDeitar: true,
-    podeDeLado: true,
   },
   {
     sku: "SAIA-BOX-CASAL",
@@ -199,8 +161,6 @@ const productData = [
     larguraUtil: "138",
     alturaUtil: "30",
     pesoKg: "0.7",
-    podeDeitar: true,
-    podeDeLado: true,
   }
 ];
 

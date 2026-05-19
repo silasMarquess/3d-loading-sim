@@ -15,11 +15,6 @@ export interface Product {
   larguraUtil: string | number;     // cm
   alturaUtil: string | number;      // cm
   pesoKg?: string | number | null;
-  podeDeitar?: boolean | null;
-  podeDeLado?: boolean | null;
-  faceObrigatoriaCima?: string | null;
-  limiteCargaSobreProdutoKg?: string | number | null;
-  paddingLogisticoMm?: string | number | null;
 }
 
 export interface ClientMapData {
