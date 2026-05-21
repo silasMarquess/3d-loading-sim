@@ -184,15 +184,19 @@ function calculatePlacementScore(
 ): number {
   let score = 0;
   
-  // 1. Bônus de Gravidade (Y baixo é preferencial para manter o centro de gravidade baixo)
-  score -= cy * 100;
-
-  // 2. Bônus LIFO Z-Position
+  // 1. Z-Position (Wall Building & LIFO)
+  // Peso GIGANTESCO para o eixo Z. Força o algoritmo a preencher "paredes" verticais
+  // do chão ao teto em uma fatia Z antes de avançar/recuar no caminhão.
+  // Isso imita perfeitamente o comportamento humano de carregar caminhões.
   if (placeNearDoor) {
-    score += cz * 10; // Itens da porta preferem encostar perto da porta (Z alto)
+    score += cz * 1000; // Itens da porta colam na porta e sobem
   } else {
-    score -= cz * 10; // Itens do fundo preferem Z baixo
+    score -= cz * 1000; // Itens do fundo colam no fundo e sobem
   }
+
+  // 2. Gravidade (Y baixo)
+  // Peso menor que Z, mas garante que dentro da mesma fatia vertical, a pilha comece do chão.
+  score -= cy * 10;
 
   // 3. Bônus de Área de Contato (Paredes e Chão)
   let contactArea = 0;
@@ -329,15 +333,13 @@ function hasLifoViolation(
     const overlapX = overlaps1D(cx, pw, item.x, item.w);
     if (!overlapX) continue; // em colunas X diferentes → sem bloqueio de acesso
 
-    // Há sobreposição em Z?
-    const overlapZ = overlaps1D(cz, pd, item.z, item.d);
-    if (!overlapZ) continue; // sem sobreposição em Z → sem conflito
+    // Há sobreposição em Y (no "túnel" de saída em direção à porta Z=vD)?
+    const overlapY = overlaps1D(cy, ph, item.y, item.h);
+    if (!overlapY) continue; // pode deslizar por cima do item posterior sem bater
 
-    // Os dois se sobrepõem em XZ. O novo item está abaixo do topo do posterior?
-    // Se cy >= item.y + item.h o novo item está SOBRE o posterior → ok (empilhamento)
-    if (cy < item.y + item.h) {
-      return true; // LIFO violado: o posterior bloqueia a remoção do anterior
-    }
+    // Se sobrepõe em X e em Y, e o item posterior não está completamente atrás (já checado)
+    // Então o item posterior é uma barreira física no caminho até a porta!
+    return true;
   }
   return false;
 }
