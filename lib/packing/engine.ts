@@ -145,7 +145,7 @@ function getDropY(
  * então o check é apenas: toda a base está apoiada em algo (ou no chão).
  * Usa MIN_SUPPORT_RATIO para tolerar pequenas arestas em balanço.
  */
-const MIN_SUPPORT_RATIO = 0.30; // 30% — permissivo para móveis / colchões
+const MIN_SUPPORT_RATIO = 0.60; // 60% — garante que colchões e móveis não fiquem caindo pelas beiradas
 
 function hasSufficientSupport(
   cx: number, cy: number, cz: number,
@@ -168,6 +168,66 @@ function hasSufficientSupport(
   }
 
   return supportedArea / baseArea >= MIN_SUPPORT_RATIO;
+}
+
+/**
+ * Calcula uma pontuação (score) para a posição de um item.
+ * Usa heurísticas de gravidade, encosto (paredes e outros itens) e LIFO.
+ * Quanto MAIOR o score, MELHOR o encaixe.
+ */
+function calculatePlacementScore(
+  cx: number, cy: number, cz: number,
+  pw: number, ph: number, pd: number,
+  vW: number, vD: number,
+  placeNearDoor: boolean,
+  packed: PackedItem[]
+): number {
+  let score = 0;
+  
+  // 1. Bônus de Gravidade (Y baixo é preferencial para manter o centro de gravidade baixo)
+  score -= cy * 100;
+
+  // 2. Bônus LIFO Z-Position
+  if (placeNearDoor) {
+    score += cz * 10; // Itens da porta preferem encostar perto da porta (Z alto)
+  } else {
+    score -= cz * 10; // Itens do fundo preferem Z baixo
+  }
+
+  // 3. Bônus de Área de Contato (Paredes e Chão)
+  let contactArea = 0;
+  if (cy === 0) contactArea += pw * pd; // Chão
+  if (cx === 0) contactArea += ph * pd; // Parede esquerda
+  if (cx + pw >= vW) contactArea += ph * pd; // Parede direita
+  if (cz === 0 && !placeNearDoor) contactArea += pw * ph; // Parede do fundo
+  if (cz + pd >= vD && placeNearDoor) contactArea += pw * ph; // Porta
+
+  // 4. Bônus de Contato com Outros Itens
+  for (const item of packed) {
+    // Contato Topo/Base
+    if (Math.abs(item.y + item.h - cy) <= 0.5 || Math.abs(cy + ph - item.y) <= 0.5) {
+      const xO = Math.max(0, Math.min(cx + pw, item.x + item.w) - Math.max(cx, item.x));
+      const zO = Math.max(0, Math.min(cz + pd, item.z + item.d) - Math.max(cz, item.z));
+      if (xO > 0 && zO > 0) contactArea += xO * zO;
+    }
+    // Contato Lado a Lado (X)
+    if (Math.abs(item.x + item.w - cx) <= 0.5 || Math.abs(cx + pw - item.x) <= 0.5) {
+      const yO = Math.max(0, Math.min(cy + ph, item.y + item.h) - Math.max(cy, item.y));
+      const zO = Math.max(0, Math.min(cz + pd, item.z + item.d) - Math.max(cz, item.z));
+      if (yO > 0 && zO > 0) contactArea += yO * zO;
+    }
+    // Contato Frente/Trás (Z)
+    if (Math.abs(item.z + item.d - cz) <= 0.5 || Math.abs(cz + pd - item.z) <= 0.5) {
+      const xO = Math.max(0, Math.min(cx + pw, item.x + item.w) - Math.max(cx, item.x));
+      const yO = Math.max(0, Math.min(cy + ph, item.y + item.h) - Math.max(cy, item.y));
+      if (xO > 0 && yO > 0) contactArea += xO * yO;
+    }
+  }
+
+  // Peso final da área de contato (cada 100cm² = 1 ponto, para não eclipsar a gravidade)
+  score += contactArea * 0.1;
+
+  return score;
 }
 
 // ─── All 6 axis-aligned rotations ────────────────────────────────────────────
@@ -378,10 +438,10 @@ export function computePacking(
       // candidatos com Z alto (porta); paradas do fundo preferem Z baixo (fundo).
       const placeNearDoor = stopId === 1;
 
-      let placed = false;
+      let bestPlacement: { rot: number[], cx: number, cy: number, cz: number, score: number, pw: number, ph: number, pd: number } | null = null;
 
       // ── Tentamos cada rotação e, para cada uma, a grade completa de candidatos XZ ──
-      rotLoop: for (const rot of boxRotations) {
+      for (const rot of boxRotations) {
         const [d0, d1, d2] = box.dims;
         const all = [d0, d1, d2];
         const pw = all[rot[0]]!;
@@ -390,19 +450,6 @@ export function computePacking(
 
         // Gera grade de candidatos XZ específica para este footprint (pw × pd)
         const xzList = buildCandidateGrid(packed, pw, pd, vW, vD);
-
-        // Ordena candidatos: prioridade Z conforme direção LIFO,
-        // secundário Y estimado (chão primeiro — headroom máximo),
-        // terciário X crescente.
-        xzList.sort((a, b) => {
-          const zCmp = placeNearDoor ? b[1] - a[1] : a[1] - b[1];
-          if (zCmp !== 0) return zCmp;
-          // Estima Y drop para desempate: prefere posição mais baixa (menor Y)
-          const yA = getDropY(a[0], a[1], pw, pd, packed);
-          const yB = getDropY(b[0], b[1], pw, pd, packed);
-          if (yA !== yB) return yA - yB;
-          return a[0] - b[0];
-        });
 
         for (const [cx, cz] of xzList) {
           // ─── Gravity drop ───
@@ -428,30 +475,34 @@ export function computePacking(
           //    E o novo item não está sobre o posterior (empilhado).
           if (hasLifoViolation(cx, cy, cz, pw, ph, pd, stopId, packed)) continue;
 
-          // ✅ All constraints satisfied — place the item
-          const zone = resolveZone(cz, vD);
-          totalVolumePacked += pw * ph * pd;
-          totalWeightPacked += box.weight;
+          // ✅ All constraints satisfied — Calcula Score Best-Fit
+          const score = calculatePlacementScore(cx, cy, cz, pw, ph, pd, vW, vD, placeNearDoor, packed);
 
-          packed.push({
-            id: box.name,
-            clientId: client.id,
-            clientNome: client.nome,
-            stopId,
-            produto: box.product,
-            quantidade: 1,
-            x: cx, y: cy, z: cz,
-            w: pw, h: ph, d: pd,
-            zone,
-            zoneColor: ZONE_CONFIG[zone].color,
-          });
-
-          placed = true;
-          break rotLoop;
+          if (!bestPlacement || score > bestPlacement.score) {
+            bestPlacement = { rot, cx, cy, cz, score, pw, ph, pd };
+          }
         }
       }
 
-      if (!placed) {
+      if (bestPlacement) {
+        const { cx, cy, cz, pw, ph, pd } = bestPlacement;
+        const zone = resolveZone(cz, vD);
+        totalVolumePacked += pw * ph * pd;
+        totalWeightPacked += box.weight;
+
+        packed.push({
+          id: box.name,
+          clientId: client.id,
+          clientNome: client.nome,
+          stopId,
+          produto: box.product,
+          quantidade: 1,
+          x: cx, y: cy, z: cz,
+          w: pw, h: ph, d: pd,
+          zone,
+          zoneColor: ZONE_CONFIG[zone].color,
+        });
+      } else {
         unfitBoxes.push({
           name: box.name, dims: box.dims, weight: box.weight,
           product: box.product, stopId, client,
@@ -471,10 +522,10 @@ export function computePacking(
       continue;
     }
 
-    let placed = false;
+    let bestPlacement: { rot: number[], cx: number, cy: number, cz: number, score: number, pw: number, ph: number, pd: number } | null = null;
     const boxRotations = getBoxRotations(box.product, mode);
 
-    rotLoop: for (const rot of boxRotations) {
+    for (const rot of boxRotations) {
       const [d0, d1, d2] = box.dims;
       const all = [d0, d1, d2];
       const pw = all[rot[0]]!;
@@ -483,12 +534,6 @@ export function computePacking(
 
       // Grade completa de candidatos XZ para este footprint
       const xzList = buildCandidateGrid(packed, pw, pd, vW, vD);
-
-      // No fallback, priorizamos preencher da frente (fundo) para trás (porta)
-      xzList.sort((a, b) => {
-        if (a[1] !== b[1]) return a[1] - b[1]; // Z crescente (fundo primeiro)
-        return a[0] - b[0];
-      });
 
       for (const [cx, cz] of xzList) {
         // Itens de paradas posteriores (fundo) NÃO entram na zona da PORTA
@@ -512,30 +557,35 @@ export function computePacking(
         // ③ Suporte mínimo
         if (!hasSufficientSupport(cx, cy, cz, pw, pd, packed)) continue;
 
-        // ✅ Encaixe!
-        const zone = resolveZone(cz, vD);
-        totalVolumePacked += pw * ph * pd;
-        totalWeightPacked += box.weight;
+        // ✅ Encaixe válido - Calcula Score
+        // No fallback, placeNearDoor é falso para priorizar preencher buracos no fundo
+        const score = calculatePlacementScore(cx, cy, cz, pw, ph, pd, vW, vD, false, packed);
 
-        packed.push({
-          id: box.name,
-          clientId: box.client.id,
-          clientNome: box.client.nome,
-          stopId: box.stopId,
-          produto: box.product,
-          quantidade: 1,
-          x: cx, y: cy, z: cz,
-          w: pw, h: ph, d: pd,
-          zone,
-          zoneColor: ZONE_CONFIG[zone].color,
-        });
-
-        placed = true;
-        break rotLoop;
+        if (!bestPlacement || score > bestPlacement.score) {
+          bestPlacement = { rot, cx, cy, cz, score, pw, ph, pd };
+        }
       }
     }
 
-    if (!placed) {
+    if (bestPlacement) {
+      const { cx, cy, cz, pw, ph, pd } = bestPlacement;
+      const zone = resolveZone(cz, vD);
+      totalVolumePacked += pw * ph * pd;
+      totalWeightPacked += box.weight;
+
+      packed.push({
+        id: box.name,
+        clientId: box.client.id,
+        clientNome: box.client.nome,
+        stopId: box.stopId,
+        produto: box.product,
+        quantidade: 1,
+        x: cx, y: cy, z: cz,
+        w: pw, h: ph, d: pd,
+        zone,
+        zoneColor: ZONE_CONFIG[zone].color,
+      });
+    } else {
       finalUnfit.push(box.name);
     }
   }
