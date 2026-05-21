@@ -322,24 +322,25 @@ function hasLifoViolation(
   packed: PackedItem[]
 ): boolean {
   for (const item of packed) {
-    // Só checamos itens de paradas posteriores (mais ao fundo)
-    if (item.stopId <= stopId) continue;
+    // Itens da mesma parada não se bloqueiam em termos de LIFO
+    if (item.stopId === stopId) continue;
 
-    // O item posterior está à frente do novo? (maior Z, mais próximo da porta)
-    // Se o item posterior começa antes do final do novo item em Z → potencial bloqueio
-    if (item.z + item.d <= cz) continue; // posterior está completamente atrás → sem conflito
-
-    // Há sobreposição em X entre o novo item e o posterior?
+    // Há sobreposição no "túnel" de saída (X e Y)?
     const overlapX = overlaps1D(cx, pw, item.x, item.w);
-    if (!overlapX) continue; // em colunas X diferentes → sem bloqueio de acesso
-
-    // Há sobreposição em Y (no "túnel" de saída em direção à porta Z=vD)?
     const overlapY = overlaps1D(cy, ph, item.y, item.h);
-    if (!overlapY) continue; // pode deslizar por cima do item posterior sem bater
+    
+    if (!overlapX || !overlapY) continue;
 
-    // Se sobrepõe em X e em Y, e o item posterior não está completamente atrás (já checado)
-    // Então o item posterior é uma barreira física no caminho até a porta!
-    return true;
+    // Se houver sobreposição no túnel de saída, verificamos a ordem em Z
+    if (item.stopId > stopId) {
+      // O item já empacotado é do fundo (stopId maior). Eu sou da porta.
+      // O item do fundo NÃO PODE estar na minha frente.
+      if (item.z + item.d > cz) return true;
+    } else {
+      // O item já empacotado é da porta (stopId menor). Eu sou do fundo.
+      // Eu NÃO POSSO ser colocado na frente do item da porta.
+      if (cz + pd > item.z) return true;
+    }
   }
   return false;
 }
@@ -381,7 +382,11 @@ export function computePacking(
   let totalWeightPacked = 0;
 
   // ── Phase 1: LIFO-constrained packing ──
-  for (let i = totalStops - 1; i >= 0; i--) {
+  // Mudança fundamental: Empacotar PRIMEIRO a Parada 1 (porta), depois a Parada 2 (fundo).
+  // Isso garante que o cliente que precisa sair primeiro garanta seu espaço vital,
+  // e o cliente do fundo só ocupe o que sobrar. (Com a heurística bidirecional de LIFO,
+  // eles nunca se bloquearão).
+  for (let i = 0; i < totalStops; i++) {
     const client = routeClients[i];
     const stopId = i + 1; // 1-indexed; stopId=1 é descarregado primeiro (porta)
 
