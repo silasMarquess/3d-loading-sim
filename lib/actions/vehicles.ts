@@ -2,11 +2,23 @@
 
 import { db } from "@/lib/db";
 import { vehicles } from "@/lib/db/schema";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
+import { getSession } from "@/lib/auth/session";
+
+async function getEmpresaId(): Promise<string> {
+  const session = await getSession();
+  if (!session) throw new Error("Não autenticado");
+  return session.empresaId;
+}
 
 export async function getVehicles() {
   try {
-    const data = await db.select().from(vehicles).orderBy(asc(vehicles.descricao));
+    const empresaId = await getEmpresaId();
+    const data = await db
+      .select()
+      .from(vehicles)
+      .where(eq(vehicles.empresaId, empresaId))
+      .orderBy(asc(vehicles.descricao));
     return data;
   } catch (error) {
     console.error("Error fetching vehicles:", error);
@@ -24,10 +36,10 @@ export async function createVehicle(data: {
   capacidadeKg?: number;
 }) {
   try {
+    const empresaId = await getEmpresaId();
     await db.insert(vehicles).values({
+      empresaId,
       descricao: data.descricao,
-      placa: data.placa,
-      renavam: data.renavam,
       comprimentoUtil: data.comprimentoUtil.toString(),
       larguraUtil: data.larguraUtil.toString(),
       alturaUtil: data.alturaUtil.toString(),
@@ -40,23 +52,31 @@ export async function createVehicle(data: {
   }
 }
 
-export async function updateVehicle(id: string, data: Partial<{
-  descricao: string;
-  placa?: string;
-  renavam?: string;
-  comprimentoUtil: number;
-  larguraUtil: number;
-  alturaUtil: number;
-  capacidadeKg?: number;
-}>) {
+export async function updateVehicle(
+  id: string,
+  data: Partial<{
+    descricao: string;
+    placa?: string;
+    renavam?: string;
+    comprimentoUtil: number;
+    larguraUtil: number;
+    alturaUtil: number;
+    capacidadeKg?: number;
+  }>
+) {
   try {
-    const updateData: any = { ...data };
+    const empresaId = await getEmpresaId();
+    const updateData: Parameters<typeof db.update>[0] extends infer T ? Partial<Record<string, unknown>> : never = {};
+    if (data.descricao) updateData.descricao = data.descricao;
     if (data.comprimentoUtil) updateData.comprimentoUtil = data.comprimentoUtil.toString();
     if (data.larguraUtil) updateData.larguraUtil = data.larguraUtil.toString();
     if (data.alturaUtil) updateData.alturaUtil = data.alturaUtil.toString();
     if (data.capacidadeKg) updateData.capacidadeKg = data.capacidadeKg.toString();
 
-    await db.update(vehicles).set(updateData).where(eq(vehicles.id, id));
+    await db
+      .update(vehicles)
+      .set(updateData)
+      .where(and(eq(vehicles.id, id), eq(vehicles.empresaId, empresaId)));
     return { success: true };
   } catch (error) {
     console.error("Error updating vehicle:", error);
@@ -66,7 +86,10 @@ export async function updateVehicle(id: string, data: Partial<{
 
 export async function deleteVehicle(id: string) {
   try {
-    await db.delete(vehicles).where(eq(vehicles.id, id));
+    const empresaId = await getEmpresaId();
+    await db
+      .delete(vehicles)
+      .where(and(eq(vehicles.id, id), eq(vehicles.empresaId, empresaId)));
     return { success: true };
   } catch (error) {
     console.error("Error deleting vehicle:", error);

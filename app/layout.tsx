@@ -1,13 +1,7 @@
-import { Lora, Geist_Mono, Poppins } from "next/font/google";
+import { Geist_Mono, Poppins } from "next/font/google";
 import "./globals.css";
 import type { Metadata } from "next";
-import { MainLayout } from "@/components/main-layout";
 
-const lora = Lora({
-  variable: "--font-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
 const popins = Poppins({
   variable: "--font-sans",
   subsets: ["latin"],
@@ -33,9 +27,8 @@ export default function RootLayout({
       lang="pt-BR"
       className={`${popins.variable} h-full antialiased`}
     >
-      <body className="h-full">
-        <MainLayout>{children}</MainLayout>
-      </body>
+      <body className="h-full">{children}</body>
     </html>
   );
 }
+

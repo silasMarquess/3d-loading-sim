@@ -2,13 +2,22 @@
 
 import { db } from "@/lib/db";
 import { clientes } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { getSession } from "@/lib/auth/session";
+
+async function getEmpresaId(): Promise<string> {
+  const session = await getSession();
+  if (!session) throw new Error("Não autenticado");
+  return session.empresaId;
+}
 
 export async function getClients() {
   try {
-    const data = await db.query.clientes.findMany();
-    // Convert decimal strings to numbers for the frontend
-    return data.map(client => ({
+    const empresaId = await getEmpresaId();
+    const data = await db.query.clientes.findMany({
+      where: eq(clientes.empresaId, empresaId),
+    });
+    return data.map((client) => ({
       ...client,
       lat: client.lat ? Number(client.lat) : undefined,
       lng: client.lng ? Number(client.lng) : undefined,
@@ -21,8 +30,9 @@ export async function getClients() {
 
 export async function getClient(id: string) {
   try {
+    const empresaId = await getEmpresaId();
     const data = await db.query.clientes.findFirst({
-      where: eq(clientes.id, id)
+      where: and(eq(clientes.id, id), eq(clientes.empresaId, empresaId)),
     });
     if (!data) return null;
     return {
@@ -43,13 +53,17 @@ export async function createClient(data: {
   lng?: number;
 }) {
   try {
-    const [newClient] = await db.insert(clientes).values({
-      nome: data.nome,
-      endereco: data.endereco,
-      lat: data.lat?.toString(), // Drizzle handles decimal as string in some drivers
-      lng: data.lng?.toString(),
-    }).returning();
-    
+    const empresaId = await getEmpresaId();
+    const [newClient] = await db
+      .insert(clientes)
+      .values({
+        empresaId,
+        nome: data.nome,
+        endereco: data.endereco,
+        lat: data.lat?.toString(),
+        lng: data.lng?.toString(),
+      })
+      .returning();
     return { success: true, data: newClient };
   } catch (error) {
     console.error("Failed to create client:", error);
@@ -57,23 +71,22 @@ export async function createClient(data: {
   }
 }
 
-export async function updateClient(id: string, data: {
-  nome: string;
-  endereco?: string;
-  lat?: number;
-  lng?: number;
-}) {
+export async function updateClient(
+  id: string,
+  data: { nome: string; endereco?: string; lat?: number; lng?: number }
+) {
   try {
-    const [updatedClient] = await db.update(clientes)
+    const empresaId = await getEmpresaId();
+    const [updatedClient] = await db
+      .update(clientes)
       .set({
         nome: data.nome,
         endereco: data.endereco,
         lat: data.lat?.toString(),
         lng: data.lng?.toString(),
       })
-      .where(eq(clientes.id, id))
+      .where(and(eq(clientes.id, id), eq(clientes.empresaId, empresaId)))
       .returning();
-      
     return { success: true, data: updatedClient };
   } catch (error) {
     console.error("Failed to update client:", error);
@@ -83,7 +96,10 @@ export async function updateClient(id: string, data: {
 
 export async function deleteClient(id: string) {
   try {
-    await db.delete(clientes).where(eq(clientes.id, id));
+    const empresaId = await getEmpresaId();
+    await db
+      .delete(clientes)
+      .where(and(eq(clientes.id, id), eq(clientes.empresaId, empresaId)));
     return { success: true };
   } catch (error) {
     console.error("Failed to delete client:", error);

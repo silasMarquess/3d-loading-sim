@@ -8,15 +8,78 @@ import {
   integer,
   timestamp,
   json,
+  jsonb,
+  index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
-// Enums
+// ─── Enums ───────────────────────────────────────────────────────────────────
 
-// Tabelas
+export const setorEmpresaEnum = pgEnum("setor_empresa", [
+  "moveis",
+  "colchoes",
+  "eletronicos",
+  "alimentos",
+  "farmaceutico",
+  "textil",
+  "outros",
+]);
+
+export const statusEmpresaEnum = pgEnum("status_empresa", [
+  "pendente",
+  "ativo",
+  "suspenso",
+]);
+
+export const tipoConexaoEnum = pgEnum("tipo_conexao", ["database", "csv"]);
+
+export const statusImportacaoEnum = pgEnum("status_importacao", [
+  "running",
+  "success",
+  "error",
+]);
+
+// ─── Empresas ─────────────────────────────────────────────────────────────────
+
+export const empresas = pgTable("empresas", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nomeFantasia: text("nome_fantasia").notNull(),
+  razaoSocial: text("razao_social").notNull(),
+  cnpj: text("cnpj").notNull().unique(),
+  setor: setorEmpresaEnum("setor").notNull(),
+  email: text("email").notNull().unique(),
+  senhaHash: text("senha_hash").notNull(),
+  emailVerificado: boolean("email_verificado").notNull().default(false),
+  status: statusEmpresaEnum("status").notNull().default("pendente"),
+  // Endereço
+  rua: text("rua"),
+  numero: text("numero"),
+  cep: text("cep"),
+  cidade: text("cidade"),
+  estado: text("estado"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// ─── Verificação de E-mail ────────────────────────────────────────────────────
+
+export const emailVerificacoes = pgTable("email_verificacoes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  empresaId: uuid("empresa_id")
+    .notNull()
+    .references(() => empresas.id, { onDelete: "cascade" }),
+  codigo: text("codigo").notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  usadoEm: timestamp("usado_em"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// ─── Veículos ─────────────────────────────────────────────────────────────────
 
 export const vehicles = pgTable("vehicles", {
   id: uuid("id").primaryKey().defaultRandom(),
+  empresaId: uuid("empresa_id").references(() => empresas.id, {
+    onDelete: "set null",
+  }),
   descricao: text("descricao").notNull(),
   comprimentoUtil: decimal("comprimento_util").notNull(),
   larguraUtil: decimal("largura_util").notNull(),
@@ -24,15 +87,26 @@ export const vehicles = pgTable("vehicles", {
   capacidadeKg: decimal("capacidade_kg"),
 });
 
-export const products = pgTable("products", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  sku: text("sku").unique(),
-  descricao: text("descricao").notNull(),
-  comprimentoUtil: decimal("comprimento_util").notNull(),
-  larguraUtil: decimal("largura_util").notNull(),
-  alturaUtil: decimal("altura_util").notNull(),
-  pesoKg: decimal("peso_kg").notNull(),
-});
+// ─── Produtos ─────────────────────────────────────────────────────────────────
+
+export const products = pgTable(
+  "products",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    empresaId: uuid("empresa_id").references(() => empresas.id, {
+      onDelete: "cascade",
+    }),
+    sku: text("sku"),
+    descricao: text("descricao").notNull(),
+    comprimentoUtil: decimal("comprimento_util").notNull(),
+    larguraUtil: decimal("largura_util").notNull(),
+    alturaUtil: decimal("altura_util").notNull(),
+    pesoKg: decimal("peso_kg").notNull(),
+  },
+  (t) => [index("products_empresa_idx").on(t.empresaId)]
+);
+
+// ─── Cidades ──────────────────────────────────────────────────────────────────
 
 export const cidades = pgTable("cidades", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -42,17 +116,68 @@ export const cidades = pgTable("cidades", {
   lng: decimal("lng"),
 });
 
-export const clientes = pgTable("clientes", {
+// ─── Clientes ─────────────────────────────────────────────────────────────────
+
+export const clientes = pgTable(
+  "clientes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    empresaId: uuid("empresa_id").references(() => empresas.id, {
+      onDelete: "cascade",
+    }),
+    codigoErp: text("codigo_erp"), // Código no ERP de origem (para upsert)
+    nome: text("nome").notNull(),
+    cidadeId: uuid("cidade_id").references(() => cidades.id, {
+      onDelete: "set null",
+    }),
+    endereco: text("endereco"),
+    lat: decimal("lat"),
+    lng: decimal("lng"),
+    semCoordenadas: boolean("sem_coordenadas").notNull().default(false), // Flag: importado sem lat/lng
+  },
+  (t) => [index("clientes_empresa_idx").on(t.empresaId)]
+);
+
+// ─── Empresa Conexões (ERP Integration) ──────────────────────────────────────
+
+export const empresaConexoes = pgTable("empresa_conexoes", {
   id: uuid("id").primaryKey().defaultRandom(),
+  empresaId: uuid("empresa_id")
+    .notNull()
+    .references(() => empresas.id, { onDelete: "cascade" }),
+  tipo: tipoConexaoEnum("tipo").notNull(),
   nome: text("nome").notNull(),
-  cidadeId: uuid("cidade_id").references(() => cidades.id, { onDelete: "set null" }),
-  endereco: text("endereco"),
-  lat: decimal("lat"),
-  lng: decimal("lng"),
+  ativo: boolean("ativo").notNull().default(true),
+  config: jsonb("config"), // Credenciais e queries (criptografado)
+  mapeamentoColunas: jsonb("mapeamento_colunas"), // De-Para dos campos
+  ultimaSincronizacao: timestamp("ultima_sincronizacao"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+// ─── Log de Importações ───────────────────────────────────────────────────────
+
+export const importacoes = pgTable("importacoes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  conexaoId: uuid("conexao_id").references(() => empresaConexoes.id, {
+    onDelete: "set null",
+  }),
+  empresaId: uuid("empresa_id")
+    .notNull()
+    .references(() => empresas.id, { onDelete: "cascade" }),
+  status: statusImportacaoEnum("status").notNull().default("running"),
+  totalRegistros: integer("total_registros").default(0),
+  erros: jsonb("erros"),
+  iniciadoEm: timestamp("iniciado_em").notNull().defaultNow(),
+  finalizadoEm: timestamp("finalizado_em"),
+});
+
+// ─── Carregamentos ────────────────────────────────────────────────────────────
 
 export const carregamentos = pgTable("carregamentos", {
   id: uuid("id").primaryKey().defaultRandom(),
+  empresaId: uuid("empresa_id").references(() => empresas.id, {
+    onDelete: "set null",
+  }),
   idVeiculo: uuid("id_veiculo")
     .notNull()
     .references(() => vehicles.id, { onDelete: "restrict" }),
@@ -82,13 +207,25 @@ export const carregamentoItens = pgTable("carregamento_itens", {
   ordemDescarga: integer("ordem_descarga").notNull(),
 });
 
-// Relacionamentos (Drizzle Relations)
+// ─── Relacionamentos ──────────────────────────────────────────────────────────
+
+export const empresasRelations = relations(empresas, ({ many }) => ({
+  products: many(products),
+  clientes: many(clientes),
+  conexoes: many(empresaConexoes),
+  importacoes: many(importacoes),
+  emailVerificacoes: many(emailVerificacoes),
+}));
 
 export const cidadesRelations = relations(cidades, ({ many }) => ({
   clientes: many(clientes),
 }));
 
 export const clientesRelations = relations(clientes, ({ one, many }) => ({
+  empresa: one(empresas, {
+    fields: [clientes.empresaId],
+    references: [empresas.id],
+  }),
   cidade: one(cidades, {
     fields: [clientes.cidadeId],
     references: [cidades.id],
@@ -116,5 +253,31 @@ export const carregamentoItensRelations = relations(carregamentoItens, ({ one })
   cliente: one(clientes, {
     fields: [carregamentoItens.clienteId],
     references: [clientes.id],
+  }),
+}));
+
+export const empresaConexoesRelations = relations(empresaConexoes, ({ one, many }) => ({
+  empresa: one(empresas, {
+    fields: [empresaConexoes.empresaId],
+    references: [empresas.id],
+  }),
+  importacoes: many(importacoes),
+}));
+
+export const importacoesRelations = relations(importacoes, ({ one }) => ({
+  empresa: one(empresas, {
+    fields: [importacoes.empresaId],
+    references: [empresas.id],
+  }),
+  conexao: one(empresaConexoes, {
+    fields: [importacoes.conexaoId],
+    references: [empresaConexoes.id],
+  }),
+}));
+
+export const emailVerificacoesRelations = relations(emailVerificacoes, ({ one }) => ({
+  empresa: one(empresas, {
+    fields: [emailVerificacoes.empresaId],
+    references: [empresas.id],
   }),
 }));
