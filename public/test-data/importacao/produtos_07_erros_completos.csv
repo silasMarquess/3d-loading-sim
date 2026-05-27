@@ -1,0 +1,26 @@
+sku;descricao;comprimento_cm;largura_cm;altura_cm;peso_kg
+P001;Produto Válido Completo;188;138;25;26,0
+P002;Sem SKU Válido;188;138;25;26,0
+P003;Produto Sem SKU 2;78;188;22;15,0
+;Produto Válido Sem SKU 3;96;188;18;14,0
+P005;;188;138;25;26,0
+P006;Produto Dimensão Zero C;0;138;25;26,0
+P007;Produto Dimensão Zero L;188;0;25;26,0
+P008;Produto Dimensão Zero A;188;138;0;26,0
+P009;Produto Peso Zero;188;138;25;0
+P010;Produto Peso Negativo;188;138;25;-5
+P011;Produto Comp Texto;CENTO_E_OITENTA;138;25;26,0
+P012;Produto Larg Texto;188;CENTO_E_TRINTA;25;26,0
+P013;Produto Peso Texto;188;138;25;VINTE_E_SEIS
+P014;Produto Sem Dimensao Altura;188;138;;26,0
+P015;Produto Sem Dimensao Largura;188;;25;26,0
+P016;Produto Sem Peso;188;138;25;
+P017;Produto Sem Nada Exceto Desc;;;;;
+P018;Produto Comp Neg;-50;138;25;26,0
+P019;Produto Valido Sem SKU 4;;188;78;22;15,0
+P020;Produto Válido Completo 2;158;198;25;32,0
+P021;Produto Campos Vírgula BR;1,88;1,38;0,25;26
+P022;Produto Dimensão Enorme;99999;138;25;26
+P023;Produto Peso Enorme;188;138;25;999999
+P024;Produto Válido 3;193;198;30;52,0
+P025;Linha Completamente Vazia;;;;;

@@ -2,7 +2,7 @@
 
 import { db } from "@/lib/db";
 import { clientes } from "@/lib/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getSession } from "@/lib/auth/session";
 
 async function getEmpresaId(): Promise<string> {
@@ -105,4 +105,66 @@ export async function deleteClient(id: string) {
     console.error("Failed to delete client:", error);
     return { success: false, error: "Failed to delete client" };
   }
+}
+export interface ClienteImportRow {
+  nome: string;
+  codigoErp?: string;
+  endereco?: string;
+  lat?: number;
+  lng?: number;
+}
+
+export async function upsertClientsBatch(
+  rows: ClienteImportRow[]
+): Promise<{ inserted: number; updated: number; errors: { row: number; message: string }[] }> {
+  const empresaId = await getEmpresaId();
+  let inserted = 0;
+  let updated = 0;
+  const errors: { row: number; message: string }[] = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    try {
+      if (row.codigoErp) {
+        // Upsert por codigoErp — retorna xmax para detectar insert vs update
+        const [result] = await db
+          .insert(clientes)
+          .values({
+            empresaId,
+            nome: row.nome,
+            codigoErp: row.codigoErp,
+            endereco: row.endereco,
+            lat: row.lat?.toString(),
+            lng: row.lng?.toString(),
+          })
+          .onConflictDoUpdate({
+            target: [clientes.codigoErp, clientes.empresaId],
+            set: {
+              nome: sql`excluded.nome`,
+              endereco: sql`excluded.endereco`,
+              lat: sql`excluded.lat`,
+              lng: sql`excluded.lng`,
+            },
+          })
+          .returning({ xmax: sql<string>`xmax::text` });
+
+        if (result.xmax === "0") inserted++;
+        else updated++;
+      } else {
+        // Insert simples sem codigoErp
+        await db.insert(clientes).values({
+          empresaId,
+          nome: row.nome,
+          endereco: row.endereco,
+          lat: row.lat?.toString(),
+          lng: row.lng?.toString(),
+        });
+        inserted++;
+      }
+    } catch (err) {
+      errors.push({ row: i + 2, message: err instanceof Error ? err.message : "Erro desconhecido" });
+    }
+  }
+
+  return { inserted, updated, errors };
 }

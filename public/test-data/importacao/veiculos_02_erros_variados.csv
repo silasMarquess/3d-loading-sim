@@ -1,0 +1,16 @@
+descricao;comprimento_cm;largura_cm;altura_cm;capacidade_kg
+VUC Padrão;500;220;220;2500
+;600;220;220;3500
+Toco Sem Comprimento;;240;240;5000
+Toco Sem Largura;750;;240;6000
+Toco Sem Altura;800;250;;8000
+Carreta OK;1300;260;270;22000
+Veículo Dimensão Zero;0;250;250;5000
+Veículo Capacidade Negativa;500;220;220;-1000
+Veículo Todas Dims Texto;ABC;DEF;GHI;5000
+Veículo Desc Só;;;;;
+;Sem Tudo Exceto Cap;;;;1200
+VUC Sem Capacidade Opcional;400;200;200;
+Furgão Completo;450;185;185;1200
+Veículo Dims Metros;5,0;2,2;2,2;2500
+Truck OK;800;250;250;8000

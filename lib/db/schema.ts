@@ -10,6 +10,7 @@ import {
   json,
   jsonb,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
@@ -75,17 +76,25 @@ export const emailVerificacoes = pgTable("email_verificacoes", {
 
 // ─── Veículos ─────────────────────────────────────────────────────────────────
 
-export const vehicles = pgTable("vehicles", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  empresaId: uuid("empresa_id").references(() => empresas.id, {
-    onDelete: "set null",
-  }),
-  descricao: text("descricao").notNull(),
-  comprimentoUtil: decimal("comprimento_util").notNull(),
-  larguraUtil: decimal("largura_util").notNull(),
-  alturaUtil: decimal("altura_util").notNull(),
-  capacidadeKg: decimal("capacidade_kg"),
-});
+export const vehicles = pgTable(
+  "vehicles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    empresaId: uuid("empresa_id").references(() => empresas.id, {
+      onDelete: "set null",
+    }),
+    descricao: text("descricao").notNull(),
+    comprimentoUtil: decimal("comprimento_util").notNull(),
+    larguraUtil: decimal("largura_util").notNull(),
+    alturaUtil: decimal("altura_util").notNull(),
+    capacidadeKg: decimal("capacidade_kg"),
+  },
+  (t) => [
+    index("vehicles_empresa_idx").on(t.empresaId),
+    // Upsert por descricao dentro da empresa
+    uniqueIndex("vehicles_descricao_empresa_uidx").on(t.descricao, t.empresaId),
+  ]
+);
 
 // ─── Produtos ─────────────────────────────────────────────────────────────────
 
@@ -103,7 +112,12 @@ export const products = pgTable(
     alturaUtil: decimal("altura_util").notNull(),
     pesoKg: decimal("peso_kg").notNull(),
   },
-  (t) => [index("products_empresa_idx").on(t.empresaId)]
+  (t) => [
+    index("products_empresa_idx").on(t.empresaId),
+    // Upsert por SKU (quando existe) ou por descricao exata dentro da empresa
+    uniqueIndex("products_sku_empresa_uidx").on(t.sku, t.empresaId),
+    uniqueIndex("products_descricao_empresa_uidx").on(t.descricao, t.empresaId),
+  ]
 );
 
 // ─── Cidades ──────────────────────────────────────────────────────────────────
@@ -135,7 +149,11 @@ export const clientes = pgTable(
     lng: decimal("lng"),
     semCoordenadas: boolean("sem_coordenadas").notNull().default(false), // Flag: importado sem lat/lng
   },
-  (t) => [index("clientes_empresa_idx").on(t.empresaId)]
+  (t) => [
+    index("clientes_empresa_idx").on(t.empresaId),
+    // Upsert por codigoErp dentro da empresa
+    uniqueIndex("clientes_erp_empresa_uidx").on(t.codigoErp, t.empresaId),
+  ]
 );
 
 // ─── Empresa Conexões (ERP Integration) ──────────────────────────────────────

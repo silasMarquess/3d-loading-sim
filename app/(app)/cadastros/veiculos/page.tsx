@@ -15,7 +15,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Truck, Plus, Pencil, Trash, Box } from "lucide-react"
+import { Truck, Plus, Pencil, Trash, Box, FileSpreadsheet } from "lucide-react"
+import { useRouter } from "next/navigation"
 import { getVehicles, createVehicle, updateVehicle, deleteVehicle } from "@/lib/actions/vehicles"
 
 // Schema de validação
@@ -36,6 +37,7 @@ interface Vehicle extends VehicleFormData {
 }
 
 export default function VeiculosPage() {
+  const router = useRouter()
   const [vehicles, setVehicles] = React.useState<Vehicle[]>([])
   const [editingVehicle, setEditingVehicle] = React.useState<Vehicle | null>(null)
   const [open, setOpen] = React.useState(false)
@@ -118,8 +120,18 @@ export default function VeiculosPage() {
           <p className="text-zinc-500 dark:text-zinc-400">Gerencie a frota disponível para carregamento.</p>
         </div>
 
-        {/* Dialog com o Formulário */}
-        <Dialog open={open} onOpenChange={(isOpen) => {
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            className="border-orange-300 text-orange-600 hover:bg-orange-50"
+            onClick={() => router.push('/importacao?entidade=veiculos')}
+          >
+            <FileSpreadsheet className="size-4 mr-2" />
+            Importar via Planilha
+          </Button>
+
+          {/* Dialog com o Formulário */}
+          <Dialog open={open} onOpenChange={(isOpen) => {
           setOpen(isOpen)
           if (!isOpen) {
             setEditingVehicle(null)
@@ -204,7 +216,8 @@ export default function VeiculosPage() {
               </div>
             </form>
           </DialogContent>
-        </Dialog>
+          </Dialog>
+        </div>
       </div>
 
       {/* Listagem em Cards */}

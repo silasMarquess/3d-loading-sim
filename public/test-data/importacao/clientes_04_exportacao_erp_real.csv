@@ -1,0 +1,21 @@
+codigo_erp;nome;endereco;lat;lng
+CLI200;Loja do João e Maria;Av. Paulista, 1000 - São Paulo/SP;-23.5630;-46.6543
+CLI201;Loja Válida Com ERP;Rua das Flores, 250 - Campinas/SP;-22.9064;-47.0616
+;Loja Sem ERP 1;Av. Brasil, 500 - Sorocaba/SP;-23.5015;-47.4612
+;Loja Sem ERP 2;Rua XV de Novembro, 100 - Curitiba/PR;-25.4296;-49.2719
+CLI203;;Av. Sem Nome, 99 - BH/MG;-19.9167;-43.9345
+CLI204;Loja COM Endereço Só;Av. Getúlio Vargas, 1000 - Fortaleza/CE;;
+CLI205;Loja Válida Completa;Rua Andrade Neves, 45 - Porto Alegre/RS;-30.0346;-51.2177
+CLI206;Loja Coordenadas Vírgula;Rua Victor Konder, 1 - Blumenau/SC;-26,9055;-49,0623
+CLI207;Loja Válida Interior;Av. Duque de Caxias, 350 - Franca/SP;-20.5386;-47.4008
+;Sem ERP Sem Endereço;;;
+CLI209;Loja Grande Rede - Filial 01;Av. das Américas, 3900 - Rio de Janeiro/RJ;-22.9838;-43.3650
+CLI209;Loja Grande Rede - Filial 02 DUPLICADO ERP;Av. das Américas, 4500 - Rio de Janeiro/RJ;-22.9890;-43.3800
+CLI210;Nome Com Acentos Ção Ã Ê Ú;Rua da Ação, 10 - São Paulo/SP;-23.5500;-46.6300
+CLI211;Loja Válida Norte;Av. Sete de Setembro, 1000 - Porto Velho/RO;-8.7612;-63.9004
+CLI212;Lat Negativa Válida Sul;Rua Sul, 100 - Porto Alegre/RS;-30.0277;-51.2287
+CLI213;Loja Válida Nordeste;Av. Boa Viagem, 3800 - Recife/PE;-8.1186;-34.8981
+;Sem ERP Só Nome;;-15.7801;-47.9292
+CLI215;Brasília Centro;Setor Comercial Sul, Quadra 3 - Brasília/DF;-15.7801;-47.9292
+CLI216;Loja Longitude Errada;Rua Errada, 1;-23.55;ABC
+CLI217;Loja Válida Final;Rua Oscar Freire, 900 - São Paulo/SP;-23.5607;-46.6697

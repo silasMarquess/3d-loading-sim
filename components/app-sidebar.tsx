@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Home, Package, Users, Truck, Route, Box } from "lucide-react";
+import { Home, Package, Users, Truck, Route, Box, FileSpreadsheet } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface AppSidebarProps {
@@ -17,6 +17,7 @@ export function AppSidebar({ pathname }: AppSidebarProps) {
     { label: "Veículos", href: "/cadastros/veiculos", icon: Truck },
     { label: "Produtos", href: "/cadastros/produtos", icon: Package },
     { label: "Clientes", href: "/cadastros/clientes", icon: Users },
+    { label: "Importação", href: "/importacao", icon: FileSpreadsheet },
     { label: "Carregamento", href: "/carregamentos/novo", icon: Route },
   ];
 

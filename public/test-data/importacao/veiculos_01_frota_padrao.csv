@@ -1,0 +1,16 @@
+descricao;comprimento_cm;largura_cm;altura_cm;capacidade_kg
+VUC Pequeno;400;200;200;1500
+VUC Médio;500;220;220;2500
+VUC Grande;600;220;220;3500
+Toco Padrão;650;240;240;5000
+Toco Longo;750;240;240;6000
+Truck 3/4;800;250;250;8000
+Truck Completo;1000;260;260;12000
+Bitruck;1400;260;260;18000
+Carreta Simples;1300;260;270;22000
+Carreta Baú;1350;260;270;25000
+Carreta Refrigerada;1300;255;265;20000
+Sprinter Carga;350;170;170;800
+Furgão Médio;450;185;185;1200
+Furgão Grande;500;200;200;1800
+Caminhão Frigorífico;900;250;240;10000

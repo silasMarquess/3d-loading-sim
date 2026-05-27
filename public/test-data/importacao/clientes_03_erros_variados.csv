@@ -1,0 +1,21 @@
+codigo_erp;nome;endereco;lat;lng
+CLI100;Loja Válida Normal;Av. Paulista, 100 - São Paulo/SP;-23.5630;-46.6543
+CLI101;;Rua sem nome, 100;-23.5500;-46.6400
+CLI102;Nome OK Sem Coords;Av. Qualquer, 200 - São Paulo/SP;;
+CLI103;Lat Texto Inválido;Rua do Erro, 50;LATITUDE_INVALIDA;-46.6543
+CLI104;Lng Texto Inválido;Rua do Erro, 51;-23.5500;LONGITUDE_INVALIDA
+CLI105;Coordenada Fora do Brasil;Rua Estranha, 10;99.9999;-199.9999
+CLI106;Só o Nome Mesmo;;;
+CLI107;ERP OK Endereço Vazio;-23.5550;-46.6400;
+CLI108;Loja Válida 2;Rua Augusta, 300 - Consolação - São Paulo/SP;-23.5547;-46.6544
+CLI109;;
+CLI110;   ;Av. em Branco, 1;-23.5000;-46.5000
+CLI111;Loja Com Vírgula no Nome "ABC, DEF";Rua Teste, 1;-23.5;-46.6
+CLI112;Loja Válida 3;Av. Brigadeiro Faria Lima, 3000 - Itaim Bibi - São Paulo/SP;-23.5837;-46.6841
+CLI113;Nome Extremamente Longo que Pode Causar Problemas na Persistência pois Excede Limites Razoáveis de Comprimento do Campo de Nome de Cliente no Sistema de Cadastro;Av. Comprida, 9999;-23.5600;-46.6500
+CLI114;Loja Lat Zero;Av. Zero, 0;0;0
+CLI115;LOJA TUDO MAIÚSCULO FORÇADO ESTILO ERP ANTIGO;RUA EM MAIÚSCULO 123 CENTRO SAO PAULO SP;-23.55;-46.63
+CLI116;Loja Válida 4;Rua Oscar Freire, 900 - Jardins - São Paulo/SP;-23.5607;-46.6697
+CLI117;Duplo ERP Primeiro;Rua A, 1;-23.51;-46.61
+CLI117;Duplo ERP Segundo - DUPLICADO;Rua B, 2;-23.52;-46.62
+CLI118;Loja Válida 5;Av. Ibirapuera, 4000 - Moema - São Paulo/SP;-23.6117;-46.6645

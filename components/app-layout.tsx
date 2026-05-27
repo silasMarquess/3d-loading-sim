@@ -40,14 +40,14 @@ export function AppLayout({ children, session }: AppLayoutProps) {
     .toUpperCase();
 
   return (
-    <div className="h-screen overflow-hidden flex text-zinc-900 dark:text-zinc-100 bg-zinc-50 dark:bg-zinc-950 font-sans">
+    <div className="h-screen overflow-hidden flex text-zinc-900 dark:text-zinc-100 bg-zinc-100 dark:bg-zinc-950 font-sans">
       <AppSidebar pathname={pathname} />
 
       <div
         style={{ paddingLeft: "64px" }}
         className="flex-1 flex flex-col min-h-0 transition-all duration-300"
       >
-        <header className="flex h-16 shrink-0 items-center justify-between border-b px-6 bg-white dark:bg-zinc-900/50 backdrop-blur-md sticky top-0 z-50">
+        <header className="flex h-16 shrink-0 items-center justify-between border-b border-zinc-200 px-6 bg-white dark:bg-zinc-900/50 backdrop-blur-md sticky top-0 z-50">
           <div />
           <div className="flex items-center gap-3">
             <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300 hidden sm:block">
@@ -89,7 +89,7 @@ export function AppLayout({ children, session }: AppLayoutProps) {
             "flex-1 min-h-0",
             pathname === "/visualizacao-3d"
               ? "p-0 overflow-hidden"
-              : "p-6 pb-10 overflow-y-auto bg-zinc-100 dark:bg-zinc-950"
+              : "p-8 pb-16 overflow-y-auto bg-zinc-100 dark:bg-zinc-950"
           )}
         >
           {children}

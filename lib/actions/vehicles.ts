@@ -2,7 +2,7 @@
 
 import { db } from "@/lib/db";
 import { vehicles } from "@/lib/db/schema";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { getSession } from "@/lib/auth/session";
 
 async function getEmpresaId(): Promise<string> {
@@ -95,4 +95,55 @@ export async function deleteVehicle(id: string) {
     console.error("Error deleting vehicle:", error);
     return { success: false, error: "Failed to delete vehicle" };
   }
+}
+
+export interface VehicleImportRow {
+  descricao: string;
+  comprimentoUtil: number;
+  larguraUtil: number;
+  alturaUtil: number;
+  capacidadeKg?: number;
+}
+
+export async function upsertVehiclesBatch(
+  rows: VehicleImportRow[]
+): Promise<{ inserted: number; updated: number; errors: { row: number; message: string }[] }> {
+  const empresaId = await getEmpresaId();
+  let inserted = 0;
+  let updated = 0;
+  const errors: { row: number; message: string }[] = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    try {
+      const [result] = await db
+        .insert(vehicles)
+        .values({
+          empresaId,
+          descricao: row.descricao,
+          comprimentoUtil: row.comprimentoUtil.toString(),
+          larguraUtil: row.larguraUtil.toString(),
+          alturaUtil: row.alturaUtil.toString(),
+          capacidadeKg: row.capacidadeKg ? row.capacidadeKg.toString() : null,
+        })
+        .onConflictDoUpdate({
+          // Deduplica pela descrição exata dentro da empresa
+          target: [vehicles.descricao, vehicles.empresaId],
+          set: {
+            comprimentoUtil: sql`excluded.comprimento_util`,
+            larguraUtil: sql`excluded.largura_util`,
+            alturaUtil: sql`excluded.altura_util`,
+            capacidadeKg: sql`excluded.capacidade_kg`,
+          },
+        })
+        .returning({ xmax: sql<string>`xmax::text` });
+
+      if (result.xmax === "0") inserted++;
+      else updated++;
+    } catch (err) {
+      errors.push({ row: i + 2, message: err instanceof Error ? err.message : "Erro desconhecido" });
+    }
+  }
+
+  return { inserted, updated, errors };
 }

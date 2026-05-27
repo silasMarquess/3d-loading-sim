@@ -1,0 +1,10 @@
+descricao;comprimento_m;largura_m;altura_m;capacidade_kg
+VUC Pequeno;4,00;2,00;2,00;1500
+VUC Médio;5,00;2,20;2,20;2500
+VUC Grande;6,00;2,20;2,20;3500
+Toco Padrão;6,50;2,40;2,40;5000
+Toco Longo;7,50;2,40;2,40;6000
+Truck 3/4;8,00;2,50;2,50;8000
+Truck Completo;10,00;2,60;2,60;12000
+Carreta Baú;13,50;2,60;2,70;25000
+Sprinter;3,50;1,70;1,70;800
