@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Home, Package, Users, Truck, Route, Box, FileSpreadsheet } from "lucide-react";
+import { Home, Package, Users, Truck, Route, Box, FileSpreadsheet, Plug } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface AppSidebarProps {
@@ -13,11 +13,12 @@ export function AppSidebar({ pathname }: AppSidebarProps) {
   const [isHovered, setIsHovered] = useState(false);
 
   const menuItems = [
-    { label: "Início", href: "/", icon: Home },
-    { label: "Veículos", href: "/cadastros/veiculos", icon: Truck },
-    { label: "Produtos", href: "/cadastros/produtos", icon: Package },
-    { label: "Clientes", href: "/cadastros/clientes", icon: Users },
-    { label: "Importação", href: "/importacao", icon: FileSpreadsheet },
+    { label: "Início",      href: "/",                   icon: Home },
+    { label: "Veículos",    href: "/cadastros/veiculos",  icon: Truck },
+    { label: "Produtos",    href: "/cadastros/produtos",  icon: Package },
+    { label: "Clientes",    href: "/cadastros/clientes",  icon: Users },
+    { label: "Importação",  href: "/importacao",          icon: FileSpreadsheet },
+    { label: "Conexões ERP", href: "/conexoes",           icon: Plug },
     { label: "Carregamento", href: "/carregamentos/novo", icon: Route },
   ];
 

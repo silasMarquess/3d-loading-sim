@@ -1,0 +1,278 @@
+/**
+ * Motor de Sincronização de Pedidos ERP.
+ *
+ * Fluxo:
+ * 1. Conecta ao banco externo (SQL Server, MySQL, etc.)
+ * 2. Busca pedidos novos via query dinâmica (incremental por ultima_sincronizacao)
+ * 3. Faz match de produto e cliente contra nosso catálogo
+ * 4. Persiste pedidos e itens no nosso banco
+ * 5. Notifica o usuário de erros de match
+ * 6. Atualiza ultima_sincronizacao
+ */
+
+import { eq, and } from "drizzle-orm";
+import { db } from "@/lib/db";
+import {
+  empresaConexoes,
+  pedidos,
+  pedidoItens,
+  products,
+  clientes,
+} from "@/lib/db/schema";
+import { createConnector, type ConexaoConfig } from "@/lib/connectors";
+import { buildOrderSyncQuery, groupRowsByOrder, type MapeamentoColunasPedido } from "./queryBuilder";
+import { decryptCredentials } from "@/lib/sync/crypto";
+
+export interface SyncErro {
+  tipo: "produto_sem_match" | "cliente_sem_match" | "query_error" | "conexao_error";
+  erpId?: string;
+  detalhe: string;
+}
+
+export interface SyncResult {
+  pedidosNovos: number;
+  pedidosIgnorados: number; // já existiam (onConflictDoNothing)
+  erros: SyncErro[];
+}
+
+/**
+ * Executa a sincronização para uma conexão específica.
+ */
+export async function syncPedidos(conexaoId: string): Promise<SyncResult> {
+  const result: SyncResult = { pedidosNovos: 0, pedidosIgnorados: 0, erros: [] };
+
+  // 1. Carrega a configuração da conexão
+  const [conexao] = await db
+    .select()
+    .from(empresaConexoes)
+    .where(
+      and(
+        eq(empresaConexoes.id, conexaoId),
+        eq(empresaConexoes.ativo, true),
+      )
+    )
+    .limit(1);
+
+  if (!conexao) throw new Error(`Conexão ${conexaoId} não encontrada ou inativa`);
+  if (!conexao.config || !conexao.mapeamentoColunas) {
+    throw new Error(`Conexão ${conexaoId} sem configuração ou mapeamento`);
+  }
+
+  const rawConfig = conexao.config as Record<string, unknown>;
+  const mapeamento = conexao.mapeamentoColunas as MapeamentoColunasPedido;
+
+  // Descriptografa as credenciais
+  const credenciais = decryptCredentials(rawConfig.senhaEncriptada as string);
+
+  const connConfig: ConexaoConfig = {
+    tipoBanco: conexao.tipoBanco as ConexaoConfig["tipoBanco"],
+    host: rawConfig.host as string,
+    porta: rawConfig.porta as number,
+    database: rawConfig.database as string,
+    usuario: rawConfig.usuario as string,
+    senha: credenciais,
+    opcoes: rawConfig.opcoes as Record<string, unknown> | undefined,
+  };
+
+  const connector = await createConnector(connConfig);
+
+  try {
+    // 2. Busca pedidos novos
+    const query = buildOrderSyncQuery(
+      mapeamento,
+      conexao.ultimaSincronizacao,
+      connConfig.tipoBanco
+    );
+
+    let rows: Record<string, unknown>[];
+    try {
+      rows = await connector.executeQuery(query);
+    } catch (err) {
+      result.erros.push({
+        tipo: "query_error",
+        detalhe: `Erro ao executar query no ERP: ${err instanceof Error ? err.message : String(err)}`,
+      });
+      return result;
+    }
+
+    if (rows.length === 0) {
+      return result; // Nada novo
+    }
+
+    // 3. Agrupa por pedido (N linhas de itens → 1 pedido com itens[])
+    const pedidosAgrupados = groupRowsByOrder(rows);
+
+    // 4. Persiste cada pedido
+    for (const { header, itens: itensDoPedido } of pedidosAgrupados) {
+      const erpId = String(header.erpId);
+
+      // 4a. Tenta match do cliente
+      let clienteId: string | null = null;
+      if (header.clienteErpId) {
+        const [clienteMatch] = await db
+          .select({ id: clientes.id })
+          .from(clientes)
+          .where(
+            and(
+              eq(clientes.empresaId, conexao.empresaId!),
+              eq(clientes.codigoErp, String(header.clienteErpId))
+            )
+          )
+          .limit(1);
+
+        if (clienteMatch) {
+          clienteId = clienteMatch.id;
+        } else {
+          result.erros.push({
+            tipo: "cliente_sem_match",
+            erpId,
+            detalhe: `Cliente ERP "${header.clienteErpId}" não encontrado no catálogo`,
+          });
+        }
+      }
+
+      // 4b. Upsert do pedido (onConflictDoNothing — não reprocessa pedidos já importados)
+      const [pedidoInserido] = await db
+        .insert(pedidos)
+        .values({
+          empresaId: conexao.empresaId!,
+          conexaoId: conexao.id,
+          erpId,
+          clienteNome: header.clienteNome ? String(header.clienteNome) : null,
+          clienteErpId: header.clienteErpId ? String(header.clienteErpId) : null,
+          clienteId,
+          dataEmissao: header.dataEmissao ? new Date(String(header.dataEmissao)) : null,
+          statusErp: header.statusErp ? String(header.statusErp) : null,
+          observacao: header.observacao ? String(header.observacao) : null,
+          dadosOriginaisJson: header,
+          status: clienteId ? "pendente" : "com_erros",
+        })
+        .onConflictDoNothing()
+        .returning({ id: pedidos.id });
+
+      if (!pedidoInserido) {
+        result.pedidosIgnorados++;
+        continue;
+      }
+
+      result.pedidosNovos++;
+      let todosProdutosResolvidos = clienteId !== null;
+
+      // 4c. Insere itens com match de produto
+      for (let idx = 0; idx < itensDoPedido.length; idx++) {
+        const item = itensDoPedido[idx];
+        const produtoCodigo = item.produtoCodigo ? String(item.produtoCodigo) : null;
+        const produtoDescricao = item.produtoDescricao ? String(item.produtoDescricao) : null;
+
+        // Match: tenta pelo SKU primeiro, depois pela descrição
+        let produtoId: string | null = null;
+        if (produtoCodigo || produtoDescricao) {
+          const matchResult = await findProduto(
+            conexao.empresaId!,
+            produtoCodigo,
+            produtoDescricao
+          );
+          if (matchResult) {
+            produtoId = matchResult;
+          } else {
+            todosProdutosResolvidos = false;
+            result.erros.push({
+              tipo: "produto_sem_match",
+              erpId,
+              detalhe: `Produto "${produtoDescricao ?? produtoCodigo}" não encontrado no catálogo`,
+            });
+          }
+        }
+
+        await db.insert(pedidoItens).values({
+          pedidoId: pedidoInserido.id,
+          produtoErpCodigo: produtoCodigo,
+          produtoErpDescricao: produtoDescricao,
+          quantidade: item.quantidade ? Number(item.quantidade) : 1,
+          ordemEntrega: item.ordemEntrega ? Number(item.ordemEntrega) : idx + 1,
+          produtoId,
+        });
+      }
+
+      // 4d. Atualiza status do pedido e salva erros
+      const pedidoErros = result.erros.filter((e) => e.erpId === erpId);
+      await db
+        .update(pedidos)
+        .set({
+          status: todosProdutosResolvidos && clienteId ? "pronto" : "com_erros",
+          errosJson: pedidoErros.length > 0 ? pedidoErros : null,
+          atualizadoEm: new Date(),
+        })
+        .where(eq(pedidos.id, pedidoInserido.id));
+    }
+
+    // 5. Atualiza timestamp da última sincronização
+    await db
+      .update(empresaConexoes)
+      .set({ ultimaSincronizacao: new Date() })
+      .where(eq(empresaConexoes.id, conexaoId));
+
+  } finally {
+    await connector.close();
+  }
+
+  return result;
+}
+
+/**
+ * Executa sync para TODAS as conexões de banco ativas.
+ * Usado pelo cron job.
+ */
+export async function syncAllConexoes(): Promise<void> {
+  const conexoesAtivas = await db
+    .select({ id: empresaConexoes.id, nome: empresaConexoes.nome })
+    .from(empresaConexoes)
+    .where(
+      and(
+        eq(empresaConexoes.ativo, true),
+        eq(empresaConexoes.tipo, "database"),
+      )
+    );
+
+  for (const conexao of conexoesAtivas) {
+    try {
+      const result = await syncPedidos(conexao.id);
+      console.log(
+        `[sync] ${conexao.nome}: ${result.pedidosNovos} novos, ${result.pedidosIgnorados} ignorados, ${result.erros.length} erros`
+      );
+    } catch (err) {
+      console.error(`[sync] Falha na conexão "${conexao.nome}":`, err instanceof Error ? err.message : err);
+    }
+  }
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+async function findProduto(
+  empresaId: string,
+  sku: string | null,
+  descricao: string | null
+): Promise<string | null> {
+  // Tenta match por SKU
+  if (sku) {
+    const [bysku] = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(and(eq(products.empresaId, empresaId), eq(products.sku, sku)))
+      .limit(1);
+    if (bysku) return bysku.id;
+  }
+
+  // Tenta match por descrição exata (case-insensitive)
+  if (descricao) {
+    const { sql, ilike } = await import("drizzle-orm");
+    const [byDesc] = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(and(eq(products.empresaId, empresaId), ilike(products.descricao, descricao)))
+      .limit(1);
+    if (byDesc) return byDesc.id;
+  }
+
+  return null;
+}

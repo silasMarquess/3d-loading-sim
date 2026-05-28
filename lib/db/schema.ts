@@ -34,6 +34,22 @@ export const statusEmpresaEnum = pgEnum("status_empresa", [
 
 export const tipoConexaoEnum = pgEnum("tipo_conexao", ["database", "csv"]);
 
+export const tipoBancoEnum = pgEnum("tipo_banco", [
+  "sqlserver",
+  "postgresql",
+  "mysql",
+  "oracle",
+  "firebird",
+]);
+
+export const statusPedidoEnum = pgEnum("status_pedido", [
+  "pendente",      // importado, aguardando review
+  "com_erros",     // produto ou cliente sem match
+  "pronto",        // todos os itens resolvidos, pronto para rota
+  "em_rota",       // rota de carregamento gerada
+  "concluido",     // carregamento finalizado
+]);
+
 export const statusImportacaoEnum = pgEnum("status_importacao", [
   "running",
   "success",
@@ -166,8 +182,11 @@ export const empresaConexoes = pgTable("empresa_conexoes", {
   tipo: tipoConexaoEnum("tipo").notNull(),
   nome: text("nome").notNull(),
   ativo: boolean("ativo").notNull().default(true),
-  config: jsonb("config"), // Credenciais e queries (criptografado)
-  mapeamentoColunas: jsonb("mapeamento_colunas"), // De-Para dos campos
+  tipoBanco: tipoBancoEnum("tipo_banco"),            // sqlserver, mysql, etc.
+  config: jsonb("config"),                           // Credenciais criptografadas
+  mapeamentoColunas: jsonb("mapeamento_colunas"),    // De-Para tabelas/colunas ERP
+  filtroStatus: jsonb("filtro_status"),              // Status do ERP a importar ex: ['APROVADO']
+  syncIntervalMinutos: integer("sync_interval_minutos").default(15),
   ultimaSincronizacao: timestamp("ultima_sincronizacao"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
@@ -187,6 +206,59 @@ export const importacoes = pgTable("importacoes", {
   erros: jsonb("erros"),
   iniciadoEm: timestamp("iniciado_em").notNull().defaultNow(),
   finalizadoEm: timestamp("finalizado_em"),
+});
+
+// ─── Pedidos (importados do ERP) ─────────────────────────────────────────────
+
+export const pedidos = pgTable(
+  "pedidos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    empresaId: uuid("empresa_id")
+      .notNull()
+      .references(() => empresas.id, { onDelete: "cascade" }),
+    conexaoId: uuid("conexao_id").references(() => empresaConexoes.id, {
+      onDelete: "set null",
+    }),
+    // Identificador único no ERP de origem
+    erpId: text("erp_id").notNull(),
+    clienteNome: text("cliente_nome"),
+    clienteErpId: text("cliente_erp_id"),
+    // Após match com nosso catálogo
+    clienteId: uuid("cliente_id").references(() => clientes.id, {
+      onDelete: "set null",
+    }),
+    dataEmissao: timestamp("data_emissao"),
+    statusErp: text("status_erp"),    // Status original no ERP
+    status: statusPedidoEnum("status").notNull().default("pendente"),
+    observacao: text("observacao"),
+    dadosOriginaisJson: jsonb("dados_originais_json"), // Row completa do ERP (auditoria)
+    errosJson: jsonb("erros_json"),                    // Erros de match
+    importadoEm: timestamp("importado_em").notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("pedidos_erp_empresa_uidx").on(t.erpId, t.empresaId),
+    index("pedidos_empresa_idx").on(t.empresaId),
+    index("pedidos_status_idx").on(t.status),
+    index("pedidos_conexao_idx").on(t.conexaoId),
+  ]
+);
+
+export const pedidoItens = pgTable("pedido_itens", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  pedidoId: uuid("pedido_id")
+    .notNull()
+    .references(() => pedidos.id, { onDelete: "cascade" }),
+  // Dados brutos do ERP
+  produtoErpCodigo: text("produto_erp_codigo"),
+  produtoErpDescricao: text("produto_erp_descricao"),
+  quantidade: integer("quantidade").notNull().default(1),
+  ordemEntrega: integer("ordem_entrega"),
+  // Após match com nosso catálogo de produtos
+  produtoId: uuid("produto_id").references(() => products.id, {
+    onDelete: "set null",
+  }),
 });
 
 // ─── Carregamentos ────────────────────────────────────────────────────────────
@@ -280,6 +352,7 @@ export const empresaConexoesRelations = relations(empresaConexoes, ({ one, many 
     references: [empresas.id],
   }),
   importacoes: many(importacoes),
+  pedidos: many(pedidos),
 }));
 
 export const importacoesRelations = relations(importacoes, ({ one }) => ({
@@ -297,5 +370,32 @@ export const emailVerificacoesRelations = relations(emailVerificacoes, ({ one })
   empresa: one(empresas, {
     fields: [emailVerificacoes.empresaId],
     references: [empresas.id],
+  }),
+}));
+
+export const pedidosRelations = relations(pedidos, ({ one, many }) => ({
+  empresa: one(empresas, {
+    fields: [pedidos.empresaId],
+    references: [empresas.id],
+  }),
+  conexao: one(empresaConexoes, {
+    fields: [pedidos.conexaoId],
+    references: [empresaConexoes.id],
+  }),
+  cliente: one(clientes, {
+    fields: [pedidos.clienteId],
+    references: [clientes.id],
+  }),
+  itens: many(pedidoItens),
+}));
+
+export const pedidoItensRelations = relations(pedidoItens, ({ one }) => ({
+  pedido: one(pedidos, {
+    fields: [pedidoItens.pedidoId],
+    references: [pedidos.id],
+  }),
+  produto: one(products, {
+    fields: [pedidoItens.produtoId],
+    references: [products.id],
   }),
 }));
