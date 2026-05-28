@@ -54,9 +54,9 @@ export default function ConexoesPage() {
               <p className="text-zinc-500 text-sm">Bancos de dados externos sincronizados</p>
             </div>
           </div>
-          <Link href="/conexoes/nova">
-            <Button className="bg-orange-500 hover:bg-orange-600 text-white gap-2"><Plus className="size-4" />Nova Conexão</Button>
-          </Link>
+          <Button onClick={() => window.location.href = '/conexoes/nova'} style={{ backgroundColor: '#f97316', color: 'white' }} className="hover:bg-orange-600 gap-2">
+            <Plus className="size-4" />Nova Conexão
+          </Button>
         </div>
 
         {loading ? (
@@ -66,7 +66,9 @@ export default function ConexoesPage() {
             <Plug className="size-12 text-zinc-300 mx-auto mb-4" />
             <h3 className="font-semibold text-zinc-600 mb-1">Nenhuma conexão configurada</h3>
             <p className="text-zinc-400 text-sm mb-6">Conecte o banco de dados do seu ERP para importar pedidos automaticamente.</p>
-            <Link href="/conexoes/nova"><Button className="bg-orange-500 hover:bg-orange-600 text-white gap-2"><Plus className="size-4" />Configurar Conexão</Button></Link>
+            <Button onClick={() => window.location.href = '/conexoes/nova'} style={{ backgroundColor: '#f97316', color: 'white' }} className="hover:bg-orange-600 gap-2">
+              <Plus className="size-4" />Configurar Conexão
+            </Button>
           </div>
         ) : (
           <div className="space-y-4">
