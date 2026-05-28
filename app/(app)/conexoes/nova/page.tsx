@@ -178,7 +178,7 @@ export default function NovaConexaoPage() {
                 <div><label className="block text-xs font-semibold text-zinc-600 mb-1">Senha *</label><Input type="password" value={creds.senha} onChange={e => setCreds(c => ({ ...c, senha: e.target.value }))} /></div>
               </div>
               <Button onClick={handleTest} disabled={loading || !creds.host || !creds.database || !creds.usuario || !creds.senha}
-                className="w-full bg-orange-500 hover:bg-orange-600 text-white">
+                style={{ backgroundColor: '#f97316', color: 'white' }} className="w-full hover:bg-orange-600">
                 {loading ? <><Loader2 className="size-4 mr-2 animate-spin" />Testando...</> : <><Play className="size-4 mr-2" />Testar Conexão</>}
               </Button>
               {testStatus === "ok" && <div className="flex items-center gap-2 text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg p-3"><CheckCircle2 className="size-4 shrink-0" />{testMsg}</div>}
@@ -278,11 +278,11 @@ export default function NovaConexaoPage() {
                   (step === 1 && (!ped.tabela || !ped.colunaId || !ped.colunaData)) ||
                   (step === 2 && (!itens.tabela || !itens.fkPedido || !itens.colunaProdutoCodigo || !itens.colunaQuantidade))
                 }
-                className="gap-2 bg-orange-500 hover:bg-orange-600 text-white">
+                style={{ backgroundColor: '#f97316', color: 'white' }} className="gap-2 hover:bg-orange-600">
                 Próximo <ChevronRight className="size-4" />
               </Button>
             ) : (
-              <Button onClick={handleSave} disabled={loading} className="gap-2 bg-orange-500 hover:bg-orange-600 text-white">
+              <Button onClick={handleSave} disabled={loading} style={{ backgroundColor: '#f97316', color: 'white' }} className="gap-2 hover:bg-orange-600">
                 {loading ? <><Loader2 className="size-4 animate-spin" />Salvando...</> : <><CheckCircle2 className="size-4" />Salvar Conexão</>}
               </Button>
             )}

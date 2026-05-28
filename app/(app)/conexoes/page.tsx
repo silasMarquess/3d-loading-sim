@@ -54,9 +54,11 @@ export default function ConexoesPage() {
               <p className="text-zinc-500 text-sm">Bancos de dados externos sincronizados</p>
             </div>
           </div>
-          <Button onClick={() => window.location.href = '/conexoes/nova'} style={{ backgroundColor: '#f97316', color: 'white' }} className="hover:bg-orange-600 gap-2">
-            <Plus className="size-4" />Nova Conexão
-          </Button>
+          {!loading && conexoes.length > 0 && (
+            <Button onClick={() => window.location.href = '/conexoes/nova'} style={{ backgroundColor: '#f97316', color: 'white' }} className="hover:bg-orange-600 gap-2">
+              <Plus className="size-4" />Nova Conexão
+            </Button>
+          )}
         </div>
 
         {loading ? (
