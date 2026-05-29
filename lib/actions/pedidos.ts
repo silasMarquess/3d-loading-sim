@@ -1,0 +1,175 @@
+"use server";
+
+import { db } from "../db";
+import { pedidos, clientes, pedidoItens } from "../db/schema";
+import { getSession } from "../auth/session";
+import { eq, desc, and, sql, inArray } from "drizzle-orm";
+
+export async function getPedidos() {
+  const session = await getSession();
+  const empresaId = session?.empresaId;
+  if (!empresaId) return [];
+
+  // Busca todos os pedidos pendentes ou prontos (ainda não roteirizados "em_rota")
+  const records = await db
+    .select({
+      id: pedidos.id,
+      erpId: pedidos.erpId,
+      status: pedidos.status,
+      dataEmissao: pedidos.dataEmissao,
+      clienteNome: pedidos.clienteNome,
+      clienteErpId: pedidos.clienteErpId,
+      errosJson: pedidos.errosJson,
+      cliente: {
+        id: clientes.id,
+        nome: clientes.nome,
+        lat: clientes.lat,
+        lng: clientes.lng,
+        cidade: clientes.cidadeId,
+      },
+    })
+    .from(pedidos)
+    .leftJoin(clientes, eq(pedidos.clienteId, clientes.id))
+    .where(eq(pedidos.empresaId, empresaId))
+    .orderBy(desc(pedidos.dataEmissao));
+
+  // Para cada pedido, busca o total de itens e detalhes do item para info visual
+  const pedidosComItens = await Promise.all(
+    records.map(async (p) => {
+      const itens = await db
+        .select({
+          id: pedidoItens.id,
+          produtoErpCodigo: pedidoItens.produtoErpCodigo,
+          produtoErpDescricao: pedidoItens.produtoErpDescricao,
+          quantidade: pedidoItens.quantidade,
+          produtoId: pedidoItens.produtoId,
+        })
+        .from(pedidoItens)
+        .where(eq(pedidoItens.pedidoId, p.id));
+      
+      const totalItens = itens.reduce((acc, curr) => acc + curr.quantidade, 0);
+      return { ...p, totalItens, itens };
+    })
+  );
+
+  return pedidosComItens;
+}
+
+export async function resolverErroPedido(
+  pedidoId: string,
+  clienteId: string | null,
+  itensMapeados: { itemId: string; produtoId: string }[]
+) {
+  const session = await getSession();
+  const empresaId = session?.empresaId;
+  if (!empresaId) return { success: false, error: "Não autenticado" };
+
+  try {
+    // 1. Atualiza o cliente do pedido se informado
+    if (clienteId) {
+      await db
+        .update(pedidos)
+        .set({ clienteId, atualizadoEm: new Date() })
+        .where(and(eq(pedidos.id, pedidoId), eq(pedidos.empresaId, empresaId)));
+    }
+
+    // 2. Atualiza cada item do pedido
+    for (const item of itensMapeados) {
+      if (item.produtoId) {
+        await db
+          .update(pedidoItens)
+          .set({ produtoId: item.produtoId })
+          .where(eq(pedidoItens.id, item.itemId));
+      }
+    }
+
+    // 3. Verifica se ainda há pendências no pedido
+    const [pedido] = await db
+      .select({ clienteId: pedidos.clienteId })
+      .from(pedidos)
+      .where(and(eq(pedidos.id, pedidoId), eq(pedidos.empresaId, empresaId)))
+      .limit(1);
+
+    const itensFaltantes = await db
+      .select()
+      .from(pedidoItens)
+      .where(and(eq(pedidoItens.pedidoId, pedidoId), sql`produto_id IS NULL`));
+
+    const totalFaltantes = itensFaltantes.length;
+    const temCliente = !!(pedido && pedido.clienteId);
+    const tudoPronto = temCliente && totalFaltantes === 0;
+
+    // 4. Salva status e errosJson atualizados
+    if (tudoPronto) {
+      await db
+        .update(pedidos)
+        .set({ status: "pronto", errosJson: null, atualizadoEm: new Date() })
+        .where(and(eq(pedidos.id, pedidoId), eq(pedidos.empresaId, empresaId)));
+    } else {
+      const novosErros = [];
+      if (!temCliente) {
+        novosErros.push({ tipo: "cliente_sem_match", detalhe: "Cliente sem correspondência no catálogo" });
+      }
+      if (totalFaltantes > 0) {
+        novosErros.push({ tipo: "produto_sem_match", detalhe: `${totalFaltantes} itens sem correspondência no catálogo` });
+      }
+      await db
+        .update(pedidos)
+        .set({ status: "com_erros", errosJson: novosErros, atualizadoEm: new Date() })
+        .where(and(eq(pedidos.id, pedidoId), eq(pedidos.empresaId, empresaId)));
+    }
+
+    return { success: true };
+  } catch (err) {
+    console.error("Erro ao resolver pedido:", err);
+    return { success: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function getPedidosDetails(pedidoIds: string[]) {
+  const session = await getSession();
+  const empresaId = session?.empresaId;
+  if (!empresaId || !pedidoIds || pedidoIds.length === 0) return [];
+
+  try {
+    // 1. Busca os pedidos e seus clientes
+    const records = await db
+      .select({
+        id: pedidos.id,
+        erpId: pedidos.erpId,
+        cliente: {
+          id: clientes.id,
+          nome: clientes.nome,
+          lat: clientes.lat,
+          lng: clientes.lng,
+        },
+      })
+      .from(pedidos)
+      .innerJoin(clientes, eq(pedidos.clienteId, clientes.id))
+      .where(and(eq(pedidos.empresaId, empresaId), inArray(pedidos.id, pedidoIds)));
+
+    // 2. Busca os itens de cada pedido
+    const ordersWithItems = await Promise.all(
+      records.map(async (p) => {
+        const itens = await db
+          .select({
+            produtoId: pedidoItens.produtoId,
+            quantidade: pedidoItens.quantidade,
+          })
+          .from(pedidoItens)
+          .where(and(eq(pedidoItens.pedidoId, p.id), sql`produto_id IS NOT NULL`));
+        
+        return {
+          ...p,
+          itens,
+        };
+      })
+    );
+
+    return ordersWithItems;
+  } catch (err) {
+    console.error("Erro ao carregar detalhes dos pedidos para roteirização:", err);
+    return [];
+  }
+}
+

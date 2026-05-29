@@ -74,6 +74,8 @@ export const empresas = pgTable("empresas", {
   cep: text("cep"),
   cidade: text("cidade"),
   estado: text("estado"),
+  lat: decimal("lat"),
+  lng: decimal("lng"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

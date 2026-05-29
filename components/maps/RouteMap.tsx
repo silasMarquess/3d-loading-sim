@@ -38,18 +38,44 @@ const DirectionsManager = ({
   const routesLibrary = useMapsLibrary("routes");
   const [directionsService, setDirectionsService] = useState<google.maps.DirectionsService>();
   const [routePath, setRoutePath] = useState<google.maps.LatLngLiteral[]>([]);
+  const lastRouteRef = React.useRef<{ ids: string[]; distance: number } | null>(null);
 
   useEffect(() => {
     if (!routesLibrary || !map) return;
     setDirectionsService(new routesLibrary.DirectionsService());
   }, [routesLibrary, map]);
 
+  // 1. Auto-fit bounds to center the map on actual selected clients instead of defaulting to São Paulo
+  useEffect(() => {
+    if (!map || selectedClients.length === 0 || typeof google === "undefined") return;
+
+    const bounds = new google.maps.LatLngBounds();
+    selectedClients.forEach((client) => {
+      bounds.extend({ lat: client.lat, lng: client.lng });
+    });
+
+    map.fitBounds(bounds);
+
+    if (selectedClients.length === 1) {
+      map.setZoom(12);
+    }
+  }, [map, selectedClients]);
+
+  // 2. Directions route calculation with double-update prevention to stop React infinite rendering loop
   useEffect(() => {
     if (!directionsService) return;
 
+    const currentIds = selectedClients.map(c => c.id);
+    const isSameRoute = lastRouteRef.current && 
+      lastRouteRef.current.ids.length === currentIds.length &&
+      lastRouteRef.current.ids.every((id, idx) => id === currentIds[idx]);
+
     if (selectedClients.length < 2) {
       setRoutePath([]);
-      onRouteCalculated(selectedClients, 0);
+      if (!isSameRoute || lastRouteRef.current?.distance !== 0) {
+        lastRouteRef.current = { ids: currentIds, distance: 0 };
+        onRouteCalculated(selectedClients, 0);
+      }
       return;
     }
 
@@ -85,7 +111,15 @@ const DirectionsManager = ({
           });
         }
         
-        onRouteCalculated(selectedClients, totalDistance);
+        const isSame = lastRouteRef.current &&
+          lastRouteRef.current.ids.length === currentIds.length &&
+          lastRouteRef.current.ids.every((id, idx) => id === currentIds[idx]) &&
+          lastRouteRef.current.distance === totalDistance;
+
+        if (!isSame) {
+          lastRouteRef.current = { ids: currentIds, distance: totalDistance };
+          onRouteCalculated(selectedClients, totalDistance);
+        }
       })
       .catch((e) => {
         console.error("Directions request failed", e);

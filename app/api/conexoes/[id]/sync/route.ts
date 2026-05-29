@@ -11,8 +11,9 @@ import { and, eq } from "drizzle-orm";
  */
 export async function POST(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
 
@@ -22,7 +23,7 @@ export async function POST(
     .from(empresaConexoes)
     .where(
       and(
-        eq(empresaConexoes.id, params.id),
+        eq(empresaConexoes.id, id),
         eq(empresaConexoes.empresaId, session.empresaId)
       )
     )
@@ -33,7 +34,7 @@ export async function POST(
   }
 
   try {
-    const result = await syncPedidos(params.id);
+    const result = await syncPedidos(id);
     return NextResponse.json({
       ok: true,
       pedidosNovos: result.pedidosNovos,

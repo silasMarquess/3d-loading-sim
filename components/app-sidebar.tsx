@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Home, Package, Users, Truck, Route, Box,
   FileSpreadsheet, Plug, Settings, ChevronRight,
+  ClipboardList, Building,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -27,8 +28,8 @@ const navGroups: NavGroup[] = [
   {
     label: "Principal",
     items: [
-      { label: "Início",       href: "/",                   icon: Home  },
-      { label: "Carregamento", href: "/carregamentos/novo", icon: Route },
+      { label: "Início",            href: "/",                   icon: Home  },
+      { label: "Mesa de Operações", href: "/carregamentos/novo", icon: Route },
     ],
   },
   {
@@ -44,6 +45,7 @@ const navGroups: NavGroup[] = [
     items: [
       { label: "Importação de Dados", href: "/importacao", icon: FileSpreadsheet },
       { label: "Conexões ERP",        href: "/conexoes",   icon: Plug             },
+      { label: "Perfil Empresa",      href: "/perfil",     icon: Building         },
     ],
   },
 ];

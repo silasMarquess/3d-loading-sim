@@ -10,7 +10,7 @@
  * 6. Atualiza ultima_sincronizacao
  */
 
-import { eq, and } from "drizzle-orm";
+import { eq, and, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   empresaConexoes,
@@ -109,13 +109,19 @@ export async function syncPedidos(conexaoId: string): Promise<SyncResult> {
       // 4a. Tenta match do cliente
       let clienteId: string | null = null;
       if (header.clienteErpId) {
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(header.clienteErpId));
         const [clienteMatch] = await db
           .select({ id: clientes.id })
           .from(clientes)
           .where(
             and(
               eq(clientes.empresaId, conexao.empresaId!),
-              eq(clientes.codigoErp, String(header.clienteErpId))
+              isUuid
+                ? or(
+                    eq(clientes.codigoErp, String(header.clienteErpId)),
+                    eq(clientes.id, String(header.clienteErpId))
+                  )
+                : eq(clientes.codigoErp, String(header.clienteErpId))
             )
           )
           .limit(1);
@@ -255,10 +261,18 @@ async function findProduto(
 ): Promise<string | null> {
   // Tenta match por SKU
   if (sku) {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sku);
     const [bysku] = await db
       .select({ id: products.id })
       .from(products)
-      .where(and(eq(products.empresaId, empresaId), eq(products.sku, sku)))
+      .where(
+        and(
+          eq(products.empresaId, empresaId),
+          isUuid
+            ? or(eq(products.sku, sku), eq(products.id, sku))
+            : eq(products.sku, sku)
+        )
+      )
       .limit(1);
     if (bysku) return bysku.id;
   }
