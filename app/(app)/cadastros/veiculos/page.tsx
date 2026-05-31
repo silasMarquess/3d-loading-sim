@@ -50,7 +50,8 @@ export default function VeiculosPage() {
     reset,
     formState: { errors },
   } = useForm<VehicleFormData>({
-    resolver: zodResolver(vehicleSchema),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    resolver: zodResolver(vehicleSchema) as any,
   })
 
   const loadVehicles = React.useCallback(async () => {
@@ -58,8 +59,7 @@ export default function VeiculosPage() {
     setVehicles(data.map(v => ({
       id: v.id,
       descricao: v.descricao,
-      placa: v.placa || undefined,
-      renavam: v.renavam || undefined,
+
       comprimentoUtil: Number(v.comprimentoUtil),
       larguraUtil: Number(v.larguraUtil),
       alturaUtil: Number(v.alturaUtil),

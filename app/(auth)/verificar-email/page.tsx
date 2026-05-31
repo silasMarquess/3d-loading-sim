@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Loader2, RefreshCw } from "lucide-react";
 
-export default function VerificarEmailPage() {
+function VerificarEmailContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const empresaId = searchParams.get("id") ?? "";
@@ -230,5 +230,13 @@ export default function VerificarEmailPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function VerificarEmailPage() {
+  return (
+    <Suspense fallback={<div style={{ textAlign: "center", padding: 20 }}>Carregando...</div>}>
+      <VerificarEmailContent />
+    </Suspense>
   );
 }

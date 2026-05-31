@@ -967,7 +967,7 @@ function NovoCarregamentoContent() {
                   <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider block">
                     Selecione o Veículo para Cubagem:
                   </label>
-                  <Select value={selectedVehicle} onValueChange={setSelectedVehicle}>
+                  <Select value={selectedVehicle} onValueChange={(val) => setSelectedVehicle(val || "")}>
                     <SelectTrigger className="w-full bg-white border border-zinc-200">
                       <SelectValue placeholder="-- Selecione o Caminhão --">
                         {selectedVehicle ? (

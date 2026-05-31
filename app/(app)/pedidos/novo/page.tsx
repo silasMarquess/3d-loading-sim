@@ -6,7 +6,8 @@ import * as z from "zod"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Plus, Trash } from "lucide-react"
-import { dummyProducts } from "@/app/cadastros/produtos/page"
+import { getProducts } from "@/lib/actions/products"
+import * as React from "react"
 
 const itemSchema = z.object({
   produtoId: z.string().min(1, "Selecione um produto"),
@@ -23,13 +24,20 @@ const orderSchema = z.object({
 type OrderFormData = z.infer<typeof orderSchema>
 
 export default function NovoPedidoPage() {
+  const [products, setProducts] = React.useState<any[]>([])
+
+  React.useEffect(() => {
+    getProducts().then(setProducts)
+  }, [])
+
   const {
     register,
     handleSubmit,
     control,
     formState: { errors },
   } = useForm<OrderFormData>({
-    resolver: zodResolver(orderSchema),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    resolver: zodResolver(orderSchema) as any,
     defaultValues: {
       itens: [{ produtoId: "", quantidade: 1, stopId: 1 }],
     },
@@ -89,9 +97,9 @@ export default function NovoPedidoPage() {
                   className="flex h-9 w-full rounded-md border border-input bg-white dark:bg-zinc-900 px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <option value="">Selecione um produto</option>
-                  {dummyProducts.map((product) => (
+                  {products.map((product) => (
                     <option key={product.id} value={product.id}>
-                      [{product.sku}] {product.descricao}
+                      [{product.sku || 'S/N'}] {product.descricao}
                     </option>
                   ))}
                 </select>

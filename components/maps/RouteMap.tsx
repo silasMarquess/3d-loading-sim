@@ -214,13 +214,12 @@ export function RouteMap({ clients, onRouteCalculated, readOnly, onClientClick, 
       return;
     }
 
-    setSelectedClientIds((prev) => {
-      if (prev.includes(client.id)) {
-        return prev.filter((id) => id !== client.id);
-      }
-      return [...prev, client.id];
-    });
-  }, [readOnly, onClientClick, setSelectedClientIds]);
+    if (selectedClientIds.includes(client.id)) {
+      setSelectedClientIds(selectedClientIds.filter((id) => id !== client.id));
+    } else {
+      setSelectedClientIds([...selectedClientIds, client.id]);
+    }
+  }, [readOnly, onClientClick, selectedClientIds, setSelectedClientIds]);
 
   if (!apiKey) {
     return (

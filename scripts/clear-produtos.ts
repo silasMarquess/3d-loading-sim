@@ -11,7 +11,7 @@ async function main() {
          OR comprimento_util IS NULL OR largura_util IS NULL OR altura_util IS NULL
     )
   `);
-  console.log("🧹 Itens de carregamento removidos:", (itens as { rowCount: number }).rowCount ?? 0);
+  console.log("🧹 Itens de carregamento removidos:", (itens as any).rowCount ?? 0);
 
   // 2. Remove os produtos com dimensões inválidas
   const result = await db.execute(sql`
@@ -19,11 +19,12 @@ async function main() {
     WHERE comprimento_util = '0' OR largura_util = '0' OR altura_util = '0'
        OR comprimento_util IS NULL OR largura_util IS NULL OR altura_util IS NULL
   `);
-  console.log("✅ Produtos com dimensões zeradas deletados:", (result as { rowCount: number }).rowCount ?? "todos");
+  console.log("✅ Produtos com dimensões zeradas deletados:", (result as any).rowCount ?? "todos");
 
   // 3. Conta o que sobrou
   const count = await db.execute(sql`SELECT COUNT(*) as total FROM products`);
-  const total = count.rows?.[0] ? (count.rows[0] as { total: string }).total : "0";
+  const countAny = count as any;
+  const total = countAny.rows?.[0] ? countAny.rows[0].total : (countAny[0] ? countAny[0].total : "0");
   console.log("📦 Produtos restantes no banco:", total);
 
   process.exit(0);

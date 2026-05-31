@@ -50,7 +50,8 @@ export default function ClienteDetalhesPage() {
     watch,
     formState: { errors },
   } = useForm<ClientFormData>({
-    resolver: zodResolver(clientSchema),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    resolver: zodResolver(clientSchema) as any,
     defaultValues: {
       nome: "",
       endereco: "",
@@ -62,8 +63,12 @@ export default function ClienteDetalhesPage() {
       setLoading(true);
       const data = await getClient(id);
       if (data) {
-        setClient(data);
-        reset(data);
+        const clientData = {
+          ...data,
+          endereco: data.endereco ?? undefined,
+        };
+        setClient(clientData);
+        reset(clientData);
       }
       setLoading(false);
     }
