@@ -240,7 +240,7 @@ export const pedidos = pgTable(
     atualizadoEm: timestamp("atualizado_em").notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("pedidos_erp_empresa_uidx").on(t.erpId, t.empresaId),
+    uniqueIndex("pedidos_erp_empresa_conexao_uidx").on(t.erpId, t.empresaId, t.conexaoId),
     index("pedidos_empresa_idx").on(t.empresaId),
     index("pedidos_status_idx").on(t.status),
     index("pedidos_conexao_idx").on(t.conexaoId),

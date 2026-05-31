@@ -29,6 +29,7 @@ const navGroups: NavGroup[] = [
     label: "Principal",
     items: [
       { label: "Início",            href: "/",                   icon: Home  },
+      { label: "Carregamentos",     href: "/carregamentos",      icon: ClipboardList },
       { label: "Mesa de Operações", href: "/carregamentos/novo", icon: Route },
     ],
   },

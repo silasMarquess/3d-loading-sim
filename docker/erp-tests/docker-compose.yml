@@ -28,5 +28,6 @@ services:
       - ./init-sqlserver:/init-scripts
     # SQL Server doesn't auto-run scripts in a specific folder by default in the same way as mysql,
     # so we override the command to run the script after a delay, then start the server.
-    command: /bin/bash -c "/opt/mssql/bin/sqlservr & sleep 15 && /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P 'ErpPassword123!' -i /init-scripts/init.sql && wait"
+    # Em SQL Server 2022, a ferramenta mudou para mssql-tools18 e requer -C (Trust Server Certificate)
+    command: /bin/bash -c "/opt/mssql/bin/sqlservr & sleep 15 && /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'ErpPassword123!' -C -i /init-scripts/init.sql && wait"
     restart: unless-stopped

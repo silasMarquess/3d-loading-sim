@@ -325,20 +325,16 @@ function hasLifoViolation(
     // Itens da mesma parada não se bloqueiam em termos de LIFO
     if (item.stopId === stopId) continue;
 
-    // Há sobreposição no "túnel" de saída (X e Y)?
-    const overlapX = overlaps1D(cx, pw, item.x, item.w);
-    const overlapY = overlaps1D(cy, ph, item.y, item.h);
-    
-    if (!overlapX || !overlapY) continue;
-
-    // Se houver sobreposição no túnel de saída, verificamos a ordem em Z
+    // LIFO Estrito por blocos (planos Z):
+    // A carga de uma parada anterior (ex: Porta) deve criar um "muro" e não permite 
+    // que uma carga posterior passe dele, garantindo separação visual e física da carga.
     if (item.stopId > stopId) {
       // O item já empacotado é do fundo (stopId maior). Eu sou da porta.
-      // O item do fundo NÃO PODE estar na minha frente.
+      // O item do fundo NÃO PODE estar na minha frente (meu cz deve ser maior ou igual).
       if (item.z + item.d > cz) return true;
     } else {
       // O item já empacotado é da porta (stopId menor). Eu sou do fundo.
-      // Eu NÃO POSSO ser colocado na frente do item da porta.
+      // Eu NÃO POSSO ser colocado na frente ou no mesmo nível de Z da traseira do item da porta.
       if (cz + pd > item.z) return true;
     }
   }
@@ -386,11 +382,19 @@ export function computePacking(
   // Isso garante que o cliente que precisa sair primeiro garanta seu espaço vital,
   // e o cliente do fundo só ocupe o que sobrar. (Com a heurística bidirecional de LIFO,
   // eles nunca se bloquearão).
+  let currentStopId = 1;
   for (let i = 0; i < totalStops; i++) {
     const client = routeClients[i];
-    const stopId = i + 1; // 1-indexed; stopId=1 é descarregado primeiro (porta)
+    
+    // Ignora o depósito para não entrar na contagem de paradas
+    if (client.id === "depot") continue;
 
     const items = clientItems[client.id] || [];
+    
+    // Ignora clientes sem itens para não incrementar o stopId prematuramente
+    if (items.length === 0) continue;
+    
+    const stopId = currentStopId++; // 1-indexed; stopId=1 é descarregado primeiro (porta)
 
     interface Box {
       name: string;
@@ -441,9 +445,10 @@ export function computePacking(
 
       const boxRotations = getBoxRotations(box.product, mode);
 
-      // Estratégia LIFO: paradas próximas da porta (stopId pequeno) preferem
-      // candidatos com Z alto (porta); paradas do fundo preferem Z baixo (fundo).
-      const placeNearDoor = stopId === 1;
+      // Estratégia LIFO: todas as paradas preferem colar no fundo da pilha atual (Z alto, em direção à porta).
+      // Isso constrói o empacotamento da porta para o fundo de forma sequencial (Stop 1 -> Stop 2 -> Stop 3).
+      // Ao final, o bloco inteiro será empurrado para o fundo do caminhão (Z=0).
+      const placeNearDoor = true;
 
       let bestPlacement: { rot: number[], cx: number, cy: number, cz: number, score: number, pw: number, ph: number, pd: number } | null = null;
 
@@ -594,6 +599,25 @@ export function computePacking(
       });
     } else {
       finalUnfit.push(box.name);
+    }
+  }
+
+  // ── Phase 3: Z-Shift to Cab ──
+  // O algoritmo LIFO construiu a carga "colada" na porta (Z alto).
+  // Na vida real, a carga deve encostar no fundo do baú (cabine do motorista, Z=0)
+  // para distribuição de peso. Deslizamos todo o bloco em Z até encostar no fundo.
+  if (packed.length > 0) {
+    let minZ = vD;
+    for (const item of packed) {
+      if (item.z < minZ) minZ = item.z;
+    }
+    if (minZ > 0) {
+      for (const item of packed) {
+        item.z -= minZ;
+        const newZone = resolveZone(item.z, vD);
+        item.zone = newZone;
+        item.zoneColor = ZONE_CONFIG[newZone].color;
+      }
     }
   }
 

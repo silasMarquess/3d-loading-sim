@@ -7,9 +7,10 @@ import { getProducts } from "@/lib/actions/products";
 import { getVehicles } from "@/lib/actions/vehicles";
 import { createCarregamento } from "@/lib/actions/carregamentos";
 import { getPedidos, resolverErroPedido } from "@/lib/actions/pedidos";
+import { getEmpresaPerfil } from "@/lib/actions/empresa";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, Trash, ArrowLeft, ArrowRight, Save, Box, ChevronDown, ChevronUp, Package, Loader2, CheckCircle2, AlertTriangle, Route as RouteIcon, User, HelpCircle } from "lucide-react";
+import { Plus, Trash, ArrowLeft, ArrowRight, Save, Box, ChevronDown, ChevronUp, Package, Loader2, CheckCircle2, AlertTriangle, Route as RouteIcon, User, HelpCircle, AlertCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -30,6 +31,90 @@ import {
 } from "@/components/ui/select";
 import { computePacking, PackingResult, PackingMode, PACKING_MODES } from "@/lib/packing/engine";
 import { LoadingSequencePanel } from "@/components/visualization/LoadingSequencePanel";
+
+function SearchableSelect({
+  items,
+  value,
+  onChange,
+  placeholder,
+}: {
+  items: { id: string; label: string }[];
+  value: string;
+  onChange: (val: string) => void;
+  placeholder: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (ref.current && !ref.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const filtered = React.useMemo(() => {
+    if (!search) return items.slice(0, 10);
+    return items
+      .filter((i) => i.label.toLowerCase().includes(search.toLowerCase()))
+      .slice(0, 10);
+  }, [items, search]);
+
+  const selectedItem = items.find((i) => i.id === value);
+
+  return (
+    <div className="relative w-full" ref={ref}>
+      <div
+        className="flex h-9 w-full items-center justify-between rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm shadow-sm cursor-pointer"
+        onClick={() => setOpen(!open)}
+      >
+        <span className={selectedItem ? "text-zinc-900 truncate" : "text-zinc-500"}>
+          {selectedItem?.label || placeholder}
+        </span>
+        <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
+      </div>
+      {open && (
+        <div className="absolute top-full mt-1 w-full z-50 rounded-md border border-zinc-200 bg-white shadow-md overflow-hidden flex flex-col">
+          <div className="p-2 border-b">
+            <input
+              autoFocus
+              className="w-full text-sm outline-none px-2 py-1 rounded bg-zinc-50 border border-zinc-200"
+              placeholder="Pesquisar..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="max-h-48 overflow-y-auto">
+            {filtered.length === 0 ? (
+              <div className="p-2 text-sm text-zinc-500 text-center">Nenhum resultado.</div>
+            ) : (
+              filtered.map((item) => (
+                <div
+                  key={item.id}
+                  className={`px-3 py-2 text-sm cursor-pointer hover:bg-zinc-100 truncate ${
+                    value === item.id ? "bg-orange-50 text-orange-900 font-medium" : "text-zinc-700"
+                  }`}
+                  onClick={() => {
+                    onChange(item.id);
+                    setOpen(false);
+                    setSearch("");
+                  }}
+                  title={item.label}
+                >
+                  {item.label}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 interface LoadingItem {
   produtoId: string;
@@ -288,10 +373,13 @@ function NovoCarregamentoContent() {
   const [clients, setClients] = useState<ClientMapData[]>([]);
   const [products, setProducts] = useState<any[]>([]);
   const [vehicles, setVehicles] = useState<any[]>([]);
+  const [empresaPerfil, setEmpresaPerfil] = useState<ClientMapData | null>(null);
 
   // Dados da Mesa de Operações (Pedidos Pendentes)
   const [ordersList, setOrdersList] = useState<PedidoInfo[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"todos" | "prontos" | "incompletos">("todos");
 
   // Roteirização e Cubagem
   const [selectedVehicle, setSelectedVehicle] = useState<string>("");
@@ -337,6 +425,16 @@ function NovoCarregamentoContent() {
       const peds = await getPedidos();
       setOrdersList(peds);
 
+      const empresa = await getEmpresaPerfil();
+      if (empresa && empresa.lat && empresa.lng) {
+        setEmpresaPerfil({
+          id: "depot",
+          nome: "Depósito",
+          lat: Number(empresa.lat),
+          lng: Number(empresa.lng),
+        });
+      }
+
       // Restaura do sessionStorage se existir
       const saved = sessionStorage.getItem("novoCarregamentoState");
       if (saved) {
@@ -351,6 +449,7 @@ function NovoCarregamentoContent() {
           if (parsed.packingMode) setPackingMode(parsed.packingMode);
           if (parsed.openClients) setOpenClients(parsed.openClients);
           if (parsed.selectedClientIds) setSelectedClientIds(parsed.selectedClientIds);
+          if (parsed.selectedIdsArray) setSelectedIds(new Set(parsed.selectedIdsArray));
         } catch (e) {
           console.error("Error loading state", e);
         }
@@ -373,15 +472,59 @@ function NovoCarregamentoContent() {
       packingMode,
       openClients,
       selectedClientIds,
+      selectedIdsArray: Array.from(selectedIds),
     };
     sessionStorage.setItem("novoCarregamentoState", JSON.stringify(stateToSave));
-  }, [step, selectedVehicle, routeClients, totalDistance, clientItems, packingResult, packingMode, openClients, selectedClientIds, isRestored]);
+  }, [step, selectedVehicle, routeClients, totalDistance, clientItems, packingResult, packingMode, openClients, selectedClientIds, selectedIds, isRestored]);
 
   // ─── MEMOS DE ROTAS E CLIENTES ──────────────────────────────────────────
+
+  // Filtro e Busca de Pedidos para a Mesa de Operações (comporta centenas de pedidos)
+  const filteredOrders = useMemo(() => {
+    return ordersList.filter(pedido => {
+      const matchesSearch = 
+        (pedido.erpId || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (pedido.cliente?.nome || pedido.clienteNome || "Cliente Desconhecido").toLowerCase().includes(searchQuery.toLowerCase());
+      
+      if (statusFilter === "prontos") {
+        return matchesSearch && pedido.status === "pronto";
+      }
+      if (statusFilter === "incompletos") {
+        return matchesSearch && pedido.status !== "pronto";
+      }
+      return matchesSearch;
+    });
+  }, [ordersList, searchQuery, statusFilter]);
+
+  // Ordena os pedidos filtrados para que os selecionados fiquem sempre no topo, garantindo que não sumam da tela ao paginar/limitar
+  const sortedFilteredOrders = useMemo(() => {
+    return [...filteredOrders].sort((a, b) => {
+      const aSel = selectedIds.has(a.id) ? 1 : 0;
+      const bSel = selectedIds.has(b.id) ? 1 : 0;
+      return bSel - aSel;
+    });
+  }, [filteredOrders, selectedIds]);
+
+  // Limita a renderização DOM a 50 itens por vez para performance extrema com 1000+ registros
+  const visibleOrders = useMemo(() => {
+    return sortedFilteredOrders.slice(0, 50);
+  }, [sortedFilteredOrders]);
+
+  const counts = useMemo(() => {
+    const total = ordersList.length;
+    const prontos = ordersList.filter(p => p.status === "pronto").length;
+    const incompletos = total - prontos;
+    return { total, prontos, incompletos };
+  }, [ordersList]);
 
   // Todos os clientes válidos para plotar no mapa
   const allMapClients = useMemo(() => {
     const unique = new Map<string, ClientMapData>();
+    
+    if (empresaPerfil) {
+      unique.set(empresaPerfil.id, empresaPerfil);
+    }
+
     ordersList.forEach(p => {
       if (p.cliente?.lat && p.cliente?.lng) {
         unique.set(p.cliente.id, {
@@ -393,18 +536,20 @@ function NovoCarregamentoContent() {
       }
     });
     return Array.from(unique.values());
-  }, [ordersList]);
+  }, [ordersList, empresaPerfil]);
 
-  // Pedidos prontos selecionados
+  // Pedidos prontos selecionados (mantendo a ordem de inserção)
   const selectedReadyOrders = useMemo(() => {
-    return ordersList.filter(p => selectedIds.has(p.id) && p.status === "pronto");
+    return Array.from(selectedIds)
+      .map(id => ordersList.find(p => p.id === id && p.status === "pronto"))
+      .filter((p): p is PedidoInfo => p !== undefined);
   }, [ordersList, selectedIds]);
 
-  // Clientes da rota selecionada, otimizada via TSP (Vizinho Mais Próximo)
+  // Clientes da rota selecionada (obedecendo a ordem manual)
   const selectedClients = useMemo(() => {
     const unique = new Map<string, ClientMapData>();
     selectedReadyOrders.forEach(p => {
-      if (p.cliente?.lat && p.cliente?.lng) {
+      if (p.cliente?.lat && p.cliente?.lng && !unique.has(p.cliente.id)) {
         unique.set(p.cliente.id, {
           id: p.cliente.id,
           nome: p.cliente.nome,
@@ -413,42 +558,95 @@ function NovoCarregamentoContent() {
         });
       }
     });
+    
     const list = Array.from(unique.values());
 
-    if (list.length <= 1) return list;
-
-    // Algoritmo TSP Heurístico
-    const unvisited = [...list];
     const ordered: ClientMapData[] = [];
-    let current = unvisited.shift()!;
-    ordered.push(current);
-
-    while (unvisited.length > 0) {
-      let nearestIdx = 0;
-      let minDistance = Infinity;
-
-      for (let i = 0; i < unvisited.length; i++) {
-        const dist = Math.sqrt(
-          Math.pow(current.lat - unvisited[i].lat, 2) +
-          Math.pow(current.lng - unvisited[i].lng, 2)
-        );
-        if (dist < minDistance) {
-          minDistance = dist;
-          nearestIdx = i;
-        }
-      }
-
-      current = unvisited.splice(nearestIdx, 1)[0];
-      ordered.push(current);
+    if (empresaPerfil) {
+      ordered.push(empresaPerfil);
     }
+    ordered.push(...list);
 
     return ordered;
-  }, [selectedReadyOrders]);
+  }, [selectedReadyOrders, empresaPerfil]);
 
   // Sincroniza os IDs dos clientes selecionados para o mapa
   const activeRouteClientIds = useMemo(() => {
     return selectedClients.map(c => c.id);
   }, [selectedClients]);
+
+  // Pre-cálculo de Cubagem 3D em tempo real
+  const prePackingResult = useMemo(() => {
+    const vehicle = vehicles.find((v) => v.id === selectedVehicle);
+    if (!vehicle || selectedReadyOrders.length === 0) return null;
+
+    // 1. Clientes otimizados pela rota (TSP)
+    const tspClients = selectedClients;
+
+    // 2. Agrupamento dos itens dos pedidos selecionados
+    const tempClientItems: Record<string, LoadingItem[]> = {};
+    selectedReadyOrders.forEach(order => {
+      if (order.cliente) {
+        const cId = order.cliente.id;
+        if (!tempClientItems[cId]) tempClientItems[cId] = [];
+
+        order.itens.forEach(item => {
+          if (item.produtoId) {
+            const existing = tempClientItems[cId].find(i => i.produtoId === item.produtoId);
+            if (existing) {
+              existing.quantidade += item.quantidade;
+            } else {
+              tempClientItems[cId].push({ produtoId: item.produtoId, quantidade: item.quantidade });
+            }
+          }
+        });
+      }
+    });
+
+    try {
+      const result = computePacking(vehicle, tspClients, tempClientItems as any, products, packingMode);
+      
+      const totalVolumeAll = result.totalVolumePacked + result.unfit.reduce((acc, item: any) => {
+        const produtoId = typeof item === "string" ? item.split("__")[0] : item.produtoId;
+        const prod = products.find(p => p.id === produtoId);
+        if (prod) {
+          const comp = Number(prod.comprimentoUtil || prod.comprimento || 0);
+          const larg = Number(prod.larguraUtil || prod.largura || 0);
+          const alt = Number(prod.alturaUtil || prod.altura || 0);
+          const qtd = typeof item === "string" ? 1 : (item.quantidade || 1);
+          return acc + (comp * larg * alt * qtd);
+        }
+        return acc;
+      }, 0);
+
+      const totalWeightAll = result.totalWeightPacked + result.unfit.reduce((acc, item: any) => {
+        const produtoId = typeof item === "string" ? item.split("__")[0] : item.produtoId;
+        const prod = products.find(p => p.id === produtoId);
+        if (prod) {
+          const peso = Number(prod.pesoKg || prod.peso || 0);
+          const qtd = typeof item === "string" ? 1 : (item.quantidade || 1);
+          return acc + (peso * qtd);
+        }
+        return acc;
+      }, 0);
+
+      const unfitCountCalc = result.unfit.reduce((acc, item: any) => {
+        return acc + (typeof item === "string" ? 1 : (item.quantidade || 1));
+      }, 0);
+
+      return {
+        ...result,
+        totalVolumeAll,
+        totalWeightAll,
+        isFullyPacked: result.unfit.length === 0,
+        unfitCount: unfitCountCalc,
+        weightCapacity: Number(vehicle.capacidadeKg) || 0,
+      };
+    } catch (e) {
+      console.error("Real-time pre-packing computation failed", e);
+      return null;
+    }
+  }, [selectedVehicle, selectedReadyOrders, selectedClients, products, packingMode, vehicles]);
 
   // ─── CALLBACKS E AÇÕES ──────────────────────────────────────────────────
 
@@ -465,10 +663,13 @@ function NovoCarregamentoContent() {
 
   const handleSelectedClientIdsChange = useCallback((newIds: string[]) => {
     const next = new Set<string>();
-    ordersList.forEach(p => {
-      if (p.status === "pronto" && p.cliente && newIds.includes(p.cliente.id)) {
-        next.add(p.id);
-      }
+    // Iterate over newIds first to preserve the manual map click order
+    newIds.forEach(cId => {
+      ordersList.forEach(p => {
+        if (p.status === "pronto" && p.cliente?.id === cId) {
+          next.add(p.id);
+        }
+      });
     });
     setSelectedIds(next);
   }, [ordersList]);
@@ -606,6 +807,7 @@ function NovoCarregamentoContent() {
         stops: routeClients.map((c) => ({ id: c.id, nome: c.nome })),
       },
       items,
+      pedidoIds: Array.from(selectedIds),
     };
 
     const res = await createCarregamento(payload);
@@ -695,32 +897,67 @@ function NovoCarregamentoContent() {
   // ─── RENDERS DOS PASSOS ─────────────────────────────────────────────────
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] w-full overflow-hidden bg-zinc-50 relative">
+    <div className="flex h-full w-full overflow-hidden bg-white border border-zinc-200 rounded-2xl shadow-sm">
       
       {step === 1 ? (
         <>
           {/* PASSO 1 ESQUERDA: Mesa de Operações (Pedidos) */}
-          <div className="w-1/3 flex flex-col border-r bg-white h-full shadow-sm z-10">
-            <div className="p-4 border-b space-y-4">
+          <div className="w-[460px] shrink-0 flex flex-col border-r bg-white h-full shadow-sm z-10">
+            <div className="p-4 border-b space-y-3 shrink-0 bg-white">
               <div>
                 <h1 className="text-xl font-bold text-zinc-900 tracking-tight">Mesa de Operações</h1>
-                <p className="text-sm text-zinc-500">Mapeamento de Rotas e Cubagem 3D</p>
+                <p className="text-xs text-zinc-500">Mapeamento de Rotas e Cubagem 3D</p>
+              </div>
+
+              {/* BARRA DE BUSCA E FILTROS */}
+              <div className="space-y-2">
+                <Input
+                  placeholder="Pesquisar pedido ou cliente..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="h-8 text-xs bg-zinc-50 border-zinc-200 focus:bg-white focus:ring-1 focus:ring-orange-500 transition-all placeholder:text-zinc-400"
+                />
+                
+                <div className="flex bg-zinc-100 p-0.5 rounded-lg text-[11px] gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter("todos")}
+                    className={`flex-1 py-1 rounded-md font-medium text-center transition-all ${statusFilter === "todos" ? "bg-white text-zinc-900 shadow-xs border border-zinc-200/50" : "text-zinc-500 hover:text-zinc-900"}`}
+                  >
+                    Todos ({counts.total})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter("prontos")}
+                    className={`flex-1 py-1 rounded-md font-medium text-center transition-all ${statusFilter === "prontos" ? "bg-white text-zinc-900 shadow-xs border border-zinc-200/50" : "text-zinc-500 hover:text-zinc-900"}`}
+                  >
+                    Prontos ({counts.prontos})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter("incompletos")}
+                    className={`flex-1 py-1 rounded-md font-medium text-center transition-all ${statusFilter === "incompletos" ? "bg-white text-zinc-900 shadow-xs border border-zinc-200/50" : "text-zinc-500 hover:text-zinc-900"}`}
+                  >
+                    Erros ({counts.incompletos})
+                  </button>
+                </div>
               </div>
               
-              <div className="flex gap-2">
+              <div className="flex gap-2 pt-1">
                 <Button 
-                  className="w-full bg-zinc-900 text-white hover:bg-zinc-800"
+                  className="flex-1 text-white hover:opacity-90 text-[11px] h-8 font-semibold"
+                  style={{ backgroundColor: '#18181b', color: 'white' }}
                   onClick={() => setSelectedIds(new Set(ordersList.filter(p => p.status === "pronto").map(p => p.id)))}
                 >
                   Selecionar Prontos
                 </Button>
                 <Button 
-                  className="w-full bg-orange-500 text-white hover:bg-orange-600 shadow-orange-500/20 shadow-lg"
+                  className="flex-1 bg-orange-500 text-white hover:bg-orange-600 shadow-orange-500/20 shadow-lg text-[11px] h-8 font-semibold"
                   disabled={selectedIds.size === 0 || !selectedVehicle}
                   onClick={handleProceedToStep2}
                   style={{ backgroundColor: (selectedIds.size > 0 && selectedVehicle) ? '#f97316' : '#fdba74', color: 'white' }}
                 >
-                  <RouteIcon className="w-4 h-4 mr-2" />
+                  <RouteIcon className="w-3.5 h-3.5 mr-1" />
                   Cubagem 3D ({selectedIds.size})
                 </Button>
               </div>
@@ -732,7 +969,14 @@ function NovoCarregamentoContent() {
                   </label>
                   <Select value={selectedVehicle} onValueChange={setSelectedVehicle}>
                     <SelectTrigger className="w-full bg-white border border-zinc-200">
-                      <SelectValue placeholder="-- Selecione o Caminhão --" />
+                      <SelectValue placeholder="-- Selecione o Caminhão --">
+                        {selectedVehicle ? (
+                          (() => {
+                            const v = vehicles.find(x => x.id === selectedVehicle);
+                            return v ? `${v.descricao} ${v.capacidadeKg ? `(${Number(v.capacidadeKg)} kg)` : ""}` : undefined;
+                          })()
+                        ) : undefined}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent className="bg-white">
                       {vehicles.map(v => (
@@ -747,22 +991,90 @@ function NovoCarregamentoContent() {
 
               {selectedIds.size > 0 && totalDistance > 0 && (
                 <div className="bg-orange-50/50 border border-orange-100 p-3 rounded-xl space-y-1 text-xs">
-                  <p className="font-semibold text-orange-800">Resumo do Percurso Ativo</p>
+                  <p className="font-semibold text-orange-800 font-bold tracking-tight">Resumo do Percurso Ativo</p>
                   <p className="text-zinc-600">Distância Total: <strong>{(totalDistance / 1000).toFixed(2)} km</strong></p>
-                  <p className="text-zinc-600">Destinos: <strong>{selectedClients.length} paradas</strong></p>
+                  <p className="text-zinc-600">Destinos: <strong>{selectedClients.length} paradas (incluindo Depósito)</strong></p>
+                </div>
+              )}
+
+              {prePackingResult && (
+                <div className="bg-zinc-50 border border-zinc-200 p-3.5 rounded-xl space-y-3 text-xs shadow-xs">
+                  <div className="flex justify-between items-center">
+                    <p className="font-bold text-zinc-800 tracking-tight flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse inline-block"></span>
+                      Pré-cálculo de Ocupação 3D
+                    </p>
+                    {prePackingResult.isFullyPacked ? (
+                      <span className="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md font-semibold text-[10px] border border-emerald-200 flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                        Cabe Tudo
+                      </span>
+                    ) : (
+                      <span className="bg-rose-50 text-rose-700 px-2 py-0.5 rounded-md font-semibold text-[10px] border border-rose-200 flex items-center gap-1">
+                        <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />
+                        Não Cabe
+                      </span>
+                    )}
+                  </div>
+
+                  {/* ESPAÇO / VOLUMETRIA (M³) */}
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-zinc-500 text-[11px]">
+                      <span>Ocupação de Espaço (Baú)</span>
+                      <span className="font-medium text-zinc-800">
+                        {prePackingResult.occupancy.toFixed(1)}% ({((prePackingResult.totalVolumePacked) / 1000000).toFixed(2)}m³ / {((prePackingResult.vehicleVolume) / 1000000).toFixed(2)}m³)
+                      </span>
+                    </div>
+                    <div className="w-full bg-zinc-200 h-2 rounded-full overflow-hidden flex">
+                      <div 
+                        className={`h-full transition-all duration-300 ${
+                          prePackingResult.isFullyPacked 
+                            ? (prePackingResult.occupancy > 85 ? "bg-orange-500" : "bg-emerald-500") 
+                            : "bg-rose-500"
+                        }`}
+                        style={{ width: `${Math.min(prePackingResult.occupancy, 100)}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* PESO (KG) */}
+                  {prePackingResult.weightCapacity > 0 && (
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-zinc-500 text-[11px]">
+                        <span>Capacidade de Peso</span>
+                        <span className={`font-medium ${prePackingResult.weightLimitExceeded ? "text-rose-600 font-bold" : "text-zinc-800"}`}>
+                          {prePackingResult.totalWeightPacked.toLocaleString('pt-BR')} kg / {prePackingResult.weightCapacity.toLocaleString('pt-BR')} kg ({((prePackingResult.totalWeightPacked / prePackingResult.weightCapacity) * 100).toFixed(1)}%)
+                        </span>
+                      </div>
+                      <div className="w-full bg-zinc-200 h-2 rounded-full overflow-hidden flex">
+                        <div 
+                          className={`h-full transition-all duration-300 ${prePackingResult.weightLimitExceeded ? "bg-rose-500" : "bg-zinc-800"}`}
+                          style={{ width: `${Math.min((prePackingResult.totalWeightPacked / prePackingResult.weightCapacity) * 100, 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ALERTA DE ITENS RESTANTES */}
+                  {!prePackingResult.isFullyPacked && (
+                    <div className="bg-rose-50/50 border border-rose-100 p-2 rounded-lg text-rose-800 text-[11px] flex items-center gap-1.5 font-medium">
+                      <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                      Atenção: {prePackingResult.unfitCount} volumes não cabem e ficarão de fora!
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
             <ScrollArea className="flex-1 p-4">
-              <div className="space-y-4">
-                {ordersList.length === 0 && (
-                  <div className="text-center p-8 text-zinc-400">
+              <div className="grid grid-cols-2 gap-3 pb-4">
+                {filteredOrders.length === 0 && (
+                  <div className="col-span-2 text-center py-12 text-zinc-400">
                     <Package className="w-8 h-8 mx-auto mb-2 opacity-20" />
-                    Nenhum pedido sincronizado ainda.
+                    Nenhum pedido encontrado.
                   </div>
                 )}
-                {ordersList.map(pedido => {
+                {visibleOrders.map(pedido => {
                   const isReady = pedido.status === "pronto";
                   const isSelected = selectedIds.has(pedido.id);
                   
@@ -770,37 +1082,44 @@ function NovoCarregamentoContent() {
                     <div 
                       key={pedido.id}
                       onClick={() => isReady ? toggleSelection(pedido.id) : handleOpenResolution(pedido)}
-                      className={`p-4 border rounded-xl shadow-xs transition-all duration-200 hover:shadow-md hover:scale-[1.01] active:scale-[0.99] cursor-pointer ${
+                      className={`p-3 border rounded-xl shadow-xs transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 cursor-pointer flex flex-col justify-between h-[125px] ${
                         isReady 
                           ? isSelected 
                             ? "border-orange-500 bg-orange-50 ring-1 ring-orange-500" 
-                            : "border-zinc-200 hover:border-orange-300 hover:bg-orange-50/50"
-                          : "border-red-200 bg-red-50/10 hover:border-red-300 hover:bg-red-50/20"
+                            : "border-zinc-200 bg-white hover:border-orange-300 hover:bg-orange-50/50"
+                          : "border-red-200 bg-red-50/5 hover:border-red-300 hover:bg-red-50/10"
                       }`}
                     >
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="font-semibold text-zinc-900 text-sm">
-                          Pedido #{pedido.erpId}
+                      <div className="flex justify-between items-start gap-1">
+                        <span className="font-semibold text-zinc-900 text-xs truncate max-w-[95px]" title={`Pedido #${pedido.erpId}`}>
+                          #{pedido.erpId}
                         </span>
                         {isReady ? (
-                          <Badge className="bg-green-100 text-green-700 hover:bg-green-100 border-green-200"><CheckCircle2 className="w-3 h-3 mr-1"/> Pronto</Badge>
+                          <Badge className="bg-green-150 text-green-700 hover:bg-green-100 border-green-200 text-[10px] px-1.5 py-0.5 h-5 shrink-0"><CheckCircle2 className="w-2.5 h-2.5 mr-1"/> Pronto</Badge>
                         ) : (
-                          <Badge variant="destructive" className="bg-red-100 text-red-700 hover:bg-red-100 border-red-200"><AlertTriangle className="w-3 h-3 mr-1"/> Incompleto</Badge>
+                          <Badge variant="destructive" className="bg-red-100 text-red-750 hover:bg-red-100 border-red-200 text-[10px] px-1.5 py-0.5 h-5 shrink-0"><AlertTriangle className="w-2.5 h-2.5 mr-1"/> Incompleto</Badge>
                         )}
                       </div>
                       
-                      <div className="space-y-1 text-sm text-zinc-600">
-                        <div className="flex items-center">
-                          <User className="w-3.5 h-3.5 mr-2 opacity-70" />
-                          {pedido.cliente?.nome || pedido.clienteNome || "Cliente Desconhecido"}
+                      <div className="space-y-0.5 text-xs text-zinc-650 mt-1 flex-1 flex flex-col justify-center">
+                        <div className="flex items-center text-zinc-700" title={pedido.cliente?.nome || pedido.clienteNome || "Cliente Desconhecido"}>
+                          <User className="w-3 h-3 mr-1.5 opacity-60 shrink-0" />
+                          <span className="truncate font-medium text-[11px]">{pedido.cliente?.nome || pedido.clienteNome || "Cliente Desconhecido"}</span>
                         </div>
-                        <div className="flex items-center">
-                          <Package className="w-3.5 h-3.5 mr-2 opacity-70" />
-                          {pedido.totalItens} volumes para entrega
+                        <div className="flex items-center text-zinc-500 text-[11px]">
+                          <Package className="w-3 h-3 mr-1.5 opacity-60 shrink-0" />
+                          <span>{pedido.totalItens} volumes</span>
                         </div>
-                        {!isReady && (
-                          <p className="text-xs text-red-500 font-medium mt-1 flex items-center gap-1">
-                            <HelpCircle className="size-3" /> Clique para resolver casamento de dados
+                      </div>
+
+                      <div className="pt-1 mt-1 border-t border-dashed border-zinc-100 shrink-0">
+                        {isReady ? (
+                          <p className="text-[10px] text-zinc-400 font-medium truncate">
+                            {isSelected ? "Selecionado" : "Selecionar"}
+                          </p>
+                        ) : (
+                          <p className="text-[10px] text-red-600 font-semibold flex items-center gap-1 animate-pulse">
+                            <HelpCircle className="size-2.5" /> Resolver
                           </p>
                         )}
                       </div>
@@ -808,11 +1127,22 @@ function NovoCarregamentoContent() {
                   );
                 })}
               </div>
+              
+              {filteredOrders.length > 50 && (
+                <div className="mt-2 p-3 bg-zinc-50 border border-zinc-200/50 border-dashed rounded-xl text-center">
+                  <p className="text-[11px] text-zinc-500 font-bold">
+                    Exibindo 50 de {filteredOrders.length} pedidos
+                  </p>
+                  <p className="text-[10px] text-zinc-400 mt-0.5 font-medium">
+                    Os pedidos selecionados sempre aparecem no topo. Refine a busca se necessário!
+                  </p>
+                </div>
+              )}
             </ScrollArea>
           </div>
 
           {/* PASSO 1 DIREITA: Mapa Roteirizador */}
-          <div className="w-2/3 relative h-full bg-zinc-100">
+          <div className="flex-1 min-w-0" style={{ display: 'grid', gridTemplateRows: '1fr' }}>
             <RouteMap
               clients={allMapClients}
               onRouteCalculated={handleRouteCalculated}
@@ -1105,18 +1435,12 @@ function NovoCarregamentoContent() {
                     <label className="block text-xs font-medium text-zinc-500 mb-1.5">
                       Selecione o Cliente correspondente no seu Catálogo:
                     </label>
-                    <Select value={resClienteId} onValueChange={setResClienteId}>
-                      <SelectTrigger className="w-full bg-white border border-zinc-200">
-                        <SelectValue placeholder="Pesquisar cliente..." />
-                      </SelectTrigger>
-                      <SelectContent className="max-h-[200px] bg-white">
-                        {clients.map(c => (
-                          <SelectItem key={c.id} value={c.id}>
-                            {c.nome}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <SearchableSelect
+                      value={resClienteId}
+                      onChange={setResClienteId}
+                      placeholder="Pesquisar cliente..."
+                      items={clients.map(c => ({ id: c.id, label: c.nome }))}
+                    />
                   </div>
                 </div>
 
@@ -1137,21 +1461,15 @@ function NovoCarregamentoContent() {
                           
                           <div className="grid grid-cols-1 gap-1">
                             <label className="text-xs text-zinc-500">Mapear para Produto local:</label>
-                            <Select 
-                              value={resItens[item.id] || ""} 
-                              onValueChange={(val) => setResItens(prev => ({ ...prev, [item.id]: val }))}
-                            >
-                              <SelectTrigger className="w-full bg-white border border-zinc-200 text-xs py-1.5 h-auto">
-                                <SelectValue placeholder="Pesquisar produto..." />
-                              </SelectTrigger>
-                              <SelectContent className="max-h-[200px] bg-white text-xs">
-                                {products.map(p => (
-                                  <SelectItem key={p.id} value={p.id}>
-                                    {p.descricao} {p.sku ? `(SKU: ${p.sku})` : ""}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                            <SearchableSelect
+                              value={resItens[item.id] || ""}
+                              onChange={(val) => setResItens(prev => ({ ...prev, [item.id]: val }))}
+                              placeholder="Pesquisar produto..."
+                              items={products.map(p => ({
+                                id: p.id,
+                                label: `${p.descricao} ${p.sku ? `(SKU: ${p.sku})` : ""}`
+                              }))}
+                            />
                           </div>
                         </div>
                       );

@@ -43,6 +43,16 @@ export default function ConexoesPage() {
     setSyncing(null);
   }
 
+  async function handleDelete(id: string) {
+    if (!confirm("Tem certeza que deseja remover esta conexão? Pedidos importados não serão afetados.")) return;
+    const res = await fetch(`/api/conexoes/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setConexoes(c => c.filter(x => x.id !== id));
+    } else {
+      alert("Erro ao remover a conexão.");
+    }
+  }
+
   return (
     <div className="min-h-full bg-zinc-100 p-6">
       <div className="max-w-4xl mx-auto">
@@ -98,6 +108,9 @@ export default function ConexoesPage() {
                     <Button variant="outline" size="sm" onClick={() => handleSync(c.id)} disabled={syncing === c.id} className="gap-1.5">
                       {syncing === c.id ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
                       Sincronizar
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => handleDelete(c.id)} className="text-zinc-400 hover:text-red-600 hover:bg-red-50" title="Remover conexão">
+                      <Trash2 className="size-4" />
                     </Button>
                   </div>
                 </div>

@@ -36,14 +36,8 @@ const DirectionsManager = ({
 }) => {
   const map = useMap();
   const routesLibrary = useMapsLibrary("routes");
-  const [directionsService, setDirectionsService] = useState<google.maps.DirectionsService>();
   const [routePath, setRoutePath] = useState<google.maps.LatLngLiteral[]>([]);
   const lastRouteRef = React.useRef<{ ids: string[]; distance: number } | null>(null);
-
-  useEffect(() => {
-    if (!routesLibrary || !map) return;
-    setDirectionsService(new routesLibrary.DirectionsService());
-  }, [routesLibrary, map]);
 
   // 1. Auto-fit bounds to center the map on actual selected clients instead of defaulting to São Paulo
   useEffect(() => {
@@ -61,9 +55,9 @@ const DirectionsManager = ({
     }
   }, [map, selectedClients]);
 
-  // 2. Directions route calculation with double-update prevention to stop React infinite rendering loop
+  // 2. Load DirectionsService and compute driving routes in a single stable effect to prevent render loops
   useEffect(() => {
-    if (!directionsService) return;
+    if (!routesLibrary || !map) return;
 
     const currentIds = selectedClients.map(c => c.id);
     const isSameRoute = lastRouteRef.current && 
@@ -79,6 +73,7 @@ const DirectionsManager = ({
       return;
     }
 
+    const directionsService = new routesLibrary.DirectionsService();
     const origin = { lat: selectedClients[0].lat, lng: selectedClients[0].lng };
     const destination = {
       lat: selectedClients[selectedClients.length - 1].lat,
@@ -122,9 +117,41 @@ const DirectionsManager = ({
         }
       })
       .catch((e) => {
-        console.error("Directions request failed", e);
+        console.warn("Directions request failed, using haversine fallback", e);
+        
+        // Fallback: draw straight lines between stops
+        const fallbackPath = selectedClients.map(c => ({ lat: c.lat, lng: c.lng }));
+        setRoutePath(fallbackPath);
+
+        // Fallback: calculate Haversine distance in meters
+        const haversineDistance = (p1: { lat: number; lng: number }, p2: { lat: number; lng: number }) => {
+          const R = 6371000; // Earth's radius in meters
+          const dLat = (p2.lat - p1.lat) * Math.PI / 180;
+          const dLng = (p2.lng - p1.lng) * Math.PI / 180;
+          const a = 
+            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(p1.lat * Math.PI / 180) * Math.cos(p2.lat * Math.PI / 180) * 
+            Math.sin(dLng / 2) * Math.sin(dLng / 2);
+          const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+          return R * c;
+        };
+
+        let totalDistance = 0;
+        for (let i = 0; i < selectedClients.length - 1; i++) {
+          totalDistance += haversineDistance(selectedClients[i], selectedClients[i + 1]);
+        }
+
+        const isSame = lastRouteRef.current &&
+          lastRouteRef.current.ids.length === currentIds.length &&
+          lastRouteRef.current.ids.every((id, idx) => id === currentIds[idx]) &&
+          Math.abs(lastRouteRef.current.distance - totalDistance) < 1;
+
+        if (!isSame) {
+          lastRouteRef.current = { ids: currentIds, distance: totalDistance };
+          onRouteCalculated(selectedClients, totalDistance);
+        }
       });
-  }, [directionsService, selectedClients, onRouteCalculated]);
+  }, [routesLibrary, map, selectedClients, onRouteCalculated]);
 
   return (
     <>
@@ -179,6 +206,7 @@ export function RouteMap({ clients, onRouteCalculated, readOnly, onClientClick, 
   }, [selectedClientIds, clients]);
 
   const handleClientClick = useCallback((client: ClientMapData) => {
+    if (client.id === "depot") return; // O depósito é o ponto de partida fixo, não pode ser removido
     if (readOnly) {
       if (onClientClick) {
         onClientClick(client);
@@ -203,11 +231,11 @@ export function RouteMap({ clients, onRouteCalculated, readOnly, onClientClick, 
   }
 
   return (
-    <div className="w-full flex flex-col border rounded-lg overflow-hidden bg-card" style={{ height: '650px' }}>
-      <div className="flex-1 relative">
+    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
         <APIProvider apiKey={apiKey} version="beta" libraries={['places', 'routes', 'geometry']}>
           <Map
-            style={{ width: '100%', height: '100%' }}
+            style={{ width: '100%', height: '100%', position: 'absolute', top: 0, left: 0 }}
             defaultCenter={{ lat: -23.55052, lng: -46.633308 }}
             defaultZoom={10}
             gestureHandling={"greedy"}
@@ -219,6 +247,7 @@ export function RouteMap({ clients, onRouteCalculated, readOnly, onClientClick, 
             {clients.map((client) => {
               const isSelected = selectedClientIds.includes(client.id);
               const selectedIndex = selectedClientIds.indexOf(client.id);
+              const isDepot = client.id === "depot";
               return (
                 <AdvancedMarker
                   key={client.id}
@@ -227,12 +256,14 @@ export function RouteMap({ clients, onRouteCalculated, readOnly, onClientClick, 
                 >
                   <div
                     className={`flex items-center justify-center w-8 h-8 rounded-full border-2 font-bold text-sm cursor-pointer shadow-md transition-colors ${
-                      isSelected
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-background text-foreground border-muted-foreground"
+                      isDepot
+                        ? "bg-zinc-900 text-white border-zinc-950 hover:bg-zinc-800"
+                        : (isSelected
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-background text-foreground border-muted-foreground")
                     }`}
                   >
-                    {isSelected ? selectedIndex + 1 : ""}
+                    {isDepot ? "D" : (isSelected ? selectedIndex : "")}
                   </div>
                 </AdvancedMarker>
               );
@@ -245,12 +276,13 @@ export function RouteMap({ clients, onRouteCalculated, readOnly, onClientClick, 
           </Map>
         </APIProvider>
       </div>
-      <div className="p-4 bg-muted/30 border-t flex items-center justify-between">
-         <p className="text-sm text-muted-foreground">
-            Clique nos clientes na ordem em que deseja atendê-los para formar a rota. Clique novamente para remover.
+      <div className="p-3 bg-zinc-50 border-t border-zinc-200/60 flex items-center justify-between">
+         <p className="text-xs text-zinc-500 font-medium flex items-center gap-1.5">
+           <span className="w-1.5 h-1.5 rounded-full bg-zinc-400"></span>
+           Clique nos clientes na ordem de atendimento para traçar a rota. O primeiro ponto é sempre o Depósito.
          </p>
          <button 
-             className="text-sm bg-destructive text-destructive-foreground px-4 py-2 rounded-md font-medium hover:bg-destructive/90 transition-colors disabled:opacity-50"
+             className="text-[11px] border border-zinc-200 bg-white text-zinc-700 px-3 py-1.5 rounded-lg font-bold hover:bg-zinc-50 hover:text-rose-600 hover:border-rose-200 transition-all disabled:opacity-40 disabled:hover:text-zinc-700 disabled:hover:border-zinc-200 disabled:hover:bg-white cursor-pointer"
              onClick={() => setSelectedClientIds([])}
              disabled={selectedClientIds.length === 0}
           >

@@ -10,7 +10,7 @@ export async function getPedidos() {
   const empresaId = session?.empresaId;
   if (!empresaId) return [];
 
-  // Busca todos os pedidos pendentes ou prontos (ainda não roteirizados "em_rota")
+  // Busca todos os pedidos pendentes, com_erros ou prontos (ainda não roteirizados "em_rota")
   const records = await db
     .select({
       id: pedidos.id,
@@ -30,7 +30,12 @@ export async function getPedidos() {
     })
     .from(pedidos)
     .leftJoin(clientes, eq(pedidos.clienteId, clientes.id))
-    .where(eq(pedidos.empresaId, empresaId))
+    .where(
+      and(
+        eq(pedidos.empresaId, empresaId),
+        inArray(pedidos.status, ["pendente", "com_erros", "pronto"])
+      )
+    )
     .orderBy(desc(pedidos.dataEmissao));
 
   // Para cada pedido, busca o total de itens e detalhes do item para info visual

@@ -87,7 +87,7 @@ export function AppLayout({ children, session }: AppLayoutProps) {
         <main
           className={cn(
             "flex-1 min-h-0",
-            pathname === "/visualizacao-3d"
+            pathname === "/visualizacao-3d" || pathname === "/carregamentos/novo"
               ? "p-0 overflow-hidden"
               : "p-8 pb-16 overflow-y-auto bg-zinc-100 dark:bg-zinc-950"
           )}
