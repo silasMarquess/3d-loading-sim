@@ -165,7 +165,7 @@ export default function CarregamentoDetailsPage() {
   const clientStops = stops.filter((s: any) => s.id !== "depot");
 
   return (
-    <div className="flex h-full w-full flex-col bg-zinc-50/50">
+    <div className="flex h-full w-full flex-col bg-zinc-50/50 overflow-hidden">
       {/* Header */}
       <header className="flex h-16 shrink-0 items-center justify-between border-b bg-white px-6">
         <div className="flex items-center gap-4">
@@ -193,13 +193,13 @@ export default function CarregamentoDetailsPage() {
         </div>
       </header>
 
-      <main className="flex-1 overflow-auto p-6">
-        <div className="mx-auto max-w-6xl grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <main className="flex-1 p-4 md:p-6 overflow-hidden flex flex-col">
+        <div className="mx-auto w-full max-w-[1400px] h-full flex flex-col lg:flex-row gap-6">
           
           {/* Coluna Esquerda: Informações e Mapa */}
-          <div className="lg:col-span-2 space-y-6 flex flex-col">
+          <div className="flex-1 flex flex-col min-w-0 gap-4 h-full">
             
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 shrink-0">
               <div className="bg-white p-5 rounded-2xl border shadow-sm flex items-center gap-4">
                 <div className="h-10 w-10 rounded-full bg-orange-100 flex items-center justify-center text-orange-600">
                   <Calendar className="h-5 w-5" />
@@ -235,12 +235,12 @@ export default function CarregamentoDetailsPage() {
 
             {/* Mapa da Rota */}
             <div className="bg-white border rounded-2xl shadow-sm overflow-hidden flex flex-col flex-1 min-h-[400px]">
-              <div className="p-4 border-b bg-zinc-50/50 flex justify-between items-center">
+              <div className="p-4 border-b bg-zinc-50/50 flex justify-between items-center shrink-0">
                 <h3 className="font-semibold text-zinc-900 flex items-center gap-2">
                   <MapIcon className="h-4 w-4 text-orange-500" /> Rota Traçada
                 </h3>
               </div>
-              <div className="flex-1 relative bg-zinc-100">
+              <div className="flex-1 relative bg-zinc-100 min-h-0">
                 {allMapClients.length > 0 ? (
                   <RouteMap 
                     clients={allMapClients}
@@ -259,8 +259,8 @@ export default function CarregamentoDetailsPage() {
           </div>
 
           {/* Coluna Direita: Ordem de Descarga */}
-          <div className="bg-white border rounded-2xl shadow-sm overflow-hidden flex flex-col">
-            <div className="p-4 border-b bg-zinc-50/50">
+          <div className="w-full lg:w-[400px] xl:w-[450px] bg-white border rounded-2xl shadow-sm overflow-hidden flex flex-col shrink-0 h-full">
+            <div className="p-4 border-b bg-zinc-50/50 shrink-0">
               <h3 className="font-semibold text-zinc-900 flex items-center gap-2">
                 <Package className="h-4 w-4 text-orange-500" /> 
                 Ordem de Descarga ({clientStops.length} Paradas)
