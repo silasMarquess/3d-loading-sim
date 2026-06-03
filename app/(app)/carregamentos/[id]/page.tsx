@@ -2,12 +2,12 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { getCarregamentoById } from "@/lib/actions/carregamentos";
+import { getCarregamentoById, cancelCarregamento } from "@/lib/actions/carregamentos";
 import { getEmpresaPerfil } from "@/lib/actions/empresa";
 import { computePacking } from "@/lib/packing/engine";
 import { RouteMap, ClientMapData } from "@/components/maps/RouteMap";
 import { Button } from "@/components/ui/button";
-import { Package, Truck, Calendar, ArrowLeft, Activity, Box, Map as MapIcon, Cuboid } from "lucide-react";
+import { Package, Truck, Calendar, ArrowLeft, Activity, Box, Map as MapIcon, Cuboid, Edit3, XCircle } from "lucide-react";
 import Link from "next/link";
 
 function formatDistance(meters: number) {
@@ -38,6 +38,7 @@ export default function CarregamentoDetailsPage() {
   const [empresa, setEmpresa] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [isCalculating3D, setIsCalculating3D] = useState(false);
+  const [isCanceling, setIsCanceling] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -149,6 +150,20 @@ export default function CarregamentoDetailsPage() {
     }, 50);
   };
 
+  const handleCancelCarregamento = async () => {
+    if (confirm("Tem certeza que deseja cancelar este carregamento? Os pedidos voltarão para a mesa de operações.")) {
+      setIsCanceling(true);
+      const res = await cancelCarregamento(id);
+      if (res.success) {
+        alert("Carregamento cancelado com sucesso!");
+        router.push("/carregamentos");
+      } else {
+        alert(("error" in res ? res.error : undefined) || "Erro ao cancelar o carregamento.");
+        setIsCanceling(false);
+      }
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center bg-zinc-50">
@@ -182,6 +197,25 @@ export default function CarregamentoDetailsPage() {
           </span>
         </div>
         <div className="flex items-center gap-3">
+          {carregamento.status === "planejamento" && (
+            <>
+              <Link href={`/carregamentos/${id}/editar`}>
+                <Button variant="outline" className="bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50 flex items-center gap-2">
+                  <Edit3 className="h-4 w-4" />
+                  Editar Planejamento
+                </Button>
+              </Link>
+              <Button 
+                variant="outline" 
+                onClick={handleCancelCarregamento}
+                disabled={isCanceling}
+                className="bg-white border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 flex items-center gap-2"
+              >
+                {isCanceling ? <Activity className="h-4 w-4 animate-spin" /> : <XCircle className="h-4 w-4" />}
+                Cancelar Carregamento
+              </Button>
+            </>
+          )}
           <Button 
             onClick={handleOpen3D} 
             disabled={isCalculating3D || routeClients.length === 0}

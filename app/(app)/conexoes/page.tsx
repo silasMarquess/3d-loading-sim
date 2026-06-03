@@ -15,6 +15,7 @@ interface Conexao {
   id: string; nome: string; tipoBanco: string; ativo: boolean;
   ultimaSincronizacao: string | null; syncIntervalMinutos: number;
   config: { host: string; porta: number; database: string } | null;
+  mapeamentoColunas?: { entidade?: string } | null;
 }
 
 function StatusBadge({ ativo }: { ativo: boolean }) {
@@ -39,7 +40,15 @@ export default function ConexoesPage() {
     setSyncing(id); setSyncResult(r => ({ ...r, [id]: { ok: false, msg: "" } }));
     const res = await fetch(`/api/conexoes/${id}/sync`, { method: "POST" });
     const data = await res.json();
-    setSyncResult(r => ({ ...r, [id]: { ok: data.ok, msg: data.ok ? `✅ ${data.pedidosNovos} novos, ${data.pedidosIgnorados} ignorados, ${data.erros} erros` : `❌ ${data.error}` } }));
+    if (data.ok) {
+      if (data.entidade === "pedidos") {
+        setSyncResult(r => ({ ...r, [id]: { ok: true, msg: `✅ ${data.pedidosNovos} novos, ${data.pedidosIgnorados} ignorados, ${data.erros} erros` } }));
+      } else {
+        setSyncResult(r => ({ ...r, [id]: { ok: true, msg: `✅ ${data.inserted} inseridos, ${data.updated} atualizados, ${data.erros} erros` } }));
+      }
+    } else {
+      setSyncResult(r => ({ ...r, [id]: { ok: false, msg: `❌ ${data.error}` } }));
+    }
     setSyncing(null);
   }
 
@@ -93,6 +102,10 @@ export default function ConexoesPage() {
                       <StatusBadge ativo={c.ativo} />
                     </div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-zinc-500">
+                      <span className="font-semibold text-orange-600">
+                        {c.mapeamentoColunas?.entidade === "clientes" ? "👥 Clientes" : 
+                         c.mapeamentoColunas?.entidade === "produtos" ? "🏷️ Produtos" : "📦 Pedidos"}
+                      </span>
                       <span>{BANCO_LABEL[c.tipoBanco] ?? c.tipoBanco}</span>
                       {c.config && <span>{c.config.host}:{c.config.porta}/{c.config.database}</span>}
                       <span className="flex items-center gap-1"><Clock className="size-3" />Sync a cada {c.syncIntervalMinutos} min</span>

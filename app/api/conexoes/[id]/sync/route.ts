@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { syncPedidos } from "@/lib/sync/orderSync";
+import { syncClientes } from "@/lib/sync/clientSync";
+import { syncProdutos } from "@/lib/sync/productSync";
 import { db } from "@/lib/db";
 import { empresaConexoes } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
+import { MapeamentoConexao } from "@/lib/sync/queryBuilder";
 
 /**
  * POST /api/conexoes/[id]/sync
@@ -19,7 +22,7 @@ export async function POST(
 
   // Verifica que a conexão pertence à empresa do usuário
   const [conexao] = await db
-    .select({ id: empresaConexoes.id, nome: empresaConexoes.nome })
+    .select({ id: empresaConexoes.id, nome: empresaConexoes.nome, mapeamentoColunas: empresaConexoes.mapeamentoColunas })
     .from(empresaConexoes)
     .where(
       and(
@@ -34,14 +37,41 @@ export async function POST(
   }
 
   try {
-    const result = await syncPedidos(id);
-    return NextResponse.json({
-      ok: true,
-      pedidosNovos: result.pedidosNovos,
-      pedidosIgnorados: result.pedidosIgnorados,
-      erros: result.erros.length,
-      detalhesErros: result.erros,
-    });
+    const mapeamento = (conexao.mapeamentoColunas || {}) as MapeamentoConexao;
+    const entidade = mapeamento.entidade || "pedidos";
+
+    if (entidade === "clientes") {
+      const result = await syncClientes(id);
+      return NextResponse.json({
+        ok: true,
+        entidade: "clientes",
+        inserted: result.inserted,
+        updated: result.updated,
+        erros: result.errors.length,
+        detalhesErros: result.errors,
+      });
+    } else if (entidade === "produtos") {
+      const result = await syncProdutos(id);
+      return NextResponse.json({
+        ok: true,
+        entidade: "produtos",
+        inserted: result.inserted,
+        updated: result.updated,
+        erros: result.errors.length,
+        detalhesErros: result.errors,
+      });
+    } else {
+      const result = await syncPedidos(id);
+      return NextResponse.json({
+        ok: true,
+        entidade: "pedidos",
+        pedidosNovos: result.pedidosNovos,
+        pedidosAtualizados: result.pedidosAtualizados,
+        pedidosIgnorados: result.pedidosIgnorados,
+        erros: result.erros.length,
+        detalhesErros: result.erros,
+      });
+    }
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : String(err) },

@@ -6,6 +6,7 @@ import { Database, Server, CheckCircle2, AlertCircle, ChevronRight, ChevronLeft,
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { buildOrderSyncQuery } from "@/lib/sync/queryBuilder";
 
 type TipoBanco = "sqlserver" | "postgresql" | "mysql" | "oracle" | "firebird";
 
@@ -17,14 +18,15 @@ const BANCOS: { value: TipoBanco; label: string; porta: number; icon: string }[]
   { value: "firebird",   label: "Firebird",    porta: 3050, icon: "🔥" },
 ];
 
-const STEPS = ["Conexão", "Pedidos", "Itens", "Configurar"];
+const STEPS_PEDIDOS = ["Conexão", "Pedidos", "Itens", "Configurar"];
+const STEPS_OUTROS = ["Conexão", "Entidade", "Configurar"];
 
 interface Creds { tipoBanco: TipoBanco; host: string; porta: number; database: string; usuario: string; senha: string; }
 interface ColSelect { tabela: string; colunaId: string; colunaData: string; colunaStatus: string; colunaClienteId: string; colunaClienteNome: string; colunaObservacao: string; }
 interface ItensSelect { tabela: string; fkPedido: string; colunaProdutoCodigo: string; colunaProdutoDescricao: string; colunaQuantidade: string; colunaOrdemEntrega: string; }
 interface SyncCfg { nome: string; filtroStatus: string[]; interval: number; }
 
-function StepIndicator({ step, current }: { step: number; current: number }) {
+function StepIndicator({ step, current, steps }: { step: number; current: number; steps: string[] }) {
   const done = current > step;
   const active = current === step;
   return (
@@ -36,7 +38,7 @@ function StepIndicator({ step, current }: { step: number; current: number }) {
         {done ? <CheckCircle2 className="size-4" /> : step + 1}
       </div>
       <span className={cn("text-sm font-medium hidden sm:block", active ? "text-orange-600" : done ? "text-zinc-700" : "text-zinc-400")}>
-        {STEPS[step]}
+        {steps[step]}
       </span>
     </div>
   );
@@ -70,7 +72,11 @@ export default function NovaConexaoPage() {
   const [ped, setPed] = React.useState<ColSelect>({ tabela: "", colunaId: "", colunaData: "", colunaStatus: "", colunaClienteId: "", colunaClienteNome: "", colunaObservacao: "" });
   const [itens, setItens] = React.useState<ItensSelect>({ tabela: "", fkPedido: "", colunaProdutoCodigo: "", colunaProdutoDescricao: "", colunaQuantidade: "", colunaOrdemEntrega: "" });
   const [cfg, setCfg] = React.useState<SyncCfg>({ nome: "", filtroStatus: [], interval: 15 });
+  const [queryLivre, setQueryLivre] = React.useState("");
+  const [modo, setModo] = React.useState<"visual" | "sql">("visual");
   const [novoStatus, setNovoStatus] = React.useState("");
+  const [entidade, setEntidade] = React.useState<"pedidos" | "clientes" | "produtos">("pedidos");
+  const STEPS = entidade === "pedidos" ? STEPS_PEDIDOS : STEPS_OUTROS;
 
   // Carrega tabelas após teste bem-sucedido
   async function fetchTabelas() {
@@ -108,8 +114,10 @@ export default function NovaConexaoPage() {
         host: creds.host, porta: creds.porta, database: creds.database,
         usuario: creds.usuario, senha: creds.senha,
         mapeamentoColunas: {
-          pedidos: { tabela: ped.tabela, colunas: { id: ped.colunaId, data: ped.colunaData, status: ped.colunaStatus || undefined, clienteId: ped.colunaClienteId || undefined, clienteNome: ped.colunaClienteNome || undefined, observacao: ped.colunaObservacao || undefined } },
-          itens: { tabela: itens.tabela, fkPedido: itens.fkPedido, colunas: { produtoCodigo: itens.colunaProdutoCodigo, produtoDescricao: itens.colunaProdutoDescricao || undefined, quantidade: itens.colunaQuantidade, ordemEntrega: itens.colunaOrdemEntrega || undefined } },
+          entidade,
+          queryLivre: queryLivre || undefined,
+          pedidos: entidade === "pedidos" ? { tabela: ped.tabela, colunas: { id: ped.colunaId, data: ped.colunaData, status: ped.colunaStatus || undefined, clienteId: ped.colunaClienteId || undefined, clienteNome: ped.colunaClienteNome || undefined, observacao: ped.colunaObservacao || undefined } } : undefined,
+          itens: entidade === "pedidos" ? { tabela: itens.tabela, fkPedido: itens.fkPedido, colunas: { produtoCodigo: itens.colunaProdutoCodigo, produtoDescricao: itens.colunaProdutoDescricao || undefined, quantidade: itens.colunaQuantidade, ordemEntrega: itens.colunaOrdemEntrega || undefined } } : undefined,
           filtroStatus: cfg.filtroStatus,
         },
         filtroStatus: cfg.filtroStatus,
@@ -120,6 +128,24 @@ export default function NovaConexaoPage() {
       router.push("/conexoes");
     } catch (e: any) { setError(e.message); }
     finally { setLoading(false); }
+  }
+  let sqlPreview = "";
+  if ((entidade === "pedidos" && step === 3) || (entidade !== "pedidos" && step === 2)) {
+    if (entidade === "pedidos") {
+      try {
+        sqlPreview = buildOrderSyncQuery({
+          entidade: "pedidos",
+          queryLivre: queryLivre || undefined,
+          pedidos: { tabela: ped.tabela || "tb_pedidos", colunas: { id: ped.colunaId || "id", data: ped.colunaData || "data", status: ped.colunaStatus || undefined, clienteId: ped.colunaClienteId || undefined, clienteNome: ped.colunaClienteNome || undefined, observacao: ped.colunaObservacao || undefined } },
+          itens: { tabela: itens.tabela || "tb_itens", fkPedido: itens.fkPedido || "fk_pedido", colunas: { produtoCodigo: itens.colunaProdutoCodigo || "cod_prod", produtoDescricao: itens.colunaProdutoDescricao || undefined, quantidade: itens.colunaQuantidade || "qtde", ordemEntrega: itens.colunaOrdemEntrega || undefined } },
+          filtroStatus: cfg.filtroStatus,
+        }, new Date(), creds.tipoBanco);
+      } catch (e: any) {
+        sqlPreview = "-- Erro ao montar preview: " + e.message;
+      }
+    } else {
+      sqlPreview = queryLivre || "-- Insira a query customizada no passo anterior";
+    }
   }
 
   return (
@@ -138,7 +164,7 @@ export default function NovaConexaoPage() {
         <div className="flex items-center gap-2 mb-8 bg-white rounded-2xl p-4 shadow-sm border border-zinc-200">
           {STEPS.map((_, i) => (
             <React.Fragment key={i}>
-              <StepIndicator step={i} current={step} />
+              <StepIndicator step={i} current={step} steps={STEPS} />
               {i < STEPS.length - 1 && <div className={cn("flex-1 h-0.5 rounded", step > i ? "bg-orange-400" : "bg-zinc-200")} />}
             </React.Fragment>
           ))}
@@ -186,26 +212,97 @@ export default function NovaConexaoPage() {
             </div>
           )}
 
-          {/* ── Passo 1: Tabela Pedidos ── */}
+          {/* ── Passo 1: Mapeamento Pedidos ou Query Livre Clientes/Produtos ── */}
           {step === 1 && (
             <div className="space-y-4">
-              <div className="flex items-center gap-2 mb-4"><Table2 className="size-5 text-orange-500" /><h2 className="font-bold text-zinc-800">Tabela de Pedidos (Cabeçalho)</h2></div>
-              <FieldSelect label="Qual tabela contém os pedidos?" value={ped.tabela} required onChange={v => { setPed(p => ({ ...p, tabela: v })); if (v) fetchColunas(v, "ped"); }} options={tabelas} />
-              {ped.tabela && <>
-                <div className="grid grid-cols-2 gap-4">
-                  <FieldSelect label="ID do pedido" value={ped.colunaId} onChange={v => setPed(p => ({ ...p, colunaId: v }))} options={colsPedidos} required />
-                  <FieldSelect label="Data do pedido" value={ped.colunaData} onChange={v => setPed(p => ({ ...p, colunaData: v }))} options={colsPedidos} required />
-                  <FieldSelect label="Status do pedido" value={ped.colunaStatus} onChange={v => setPed(p => ({ ...p, colunaStatus: v }))} options={colsPedidos} />
-                  <FieldSelect label="Código do cliente" value={ped.colunaClienteId} onChange={v => setPed(p => ({ ...p, colunaClienteId: v }))} options={colsPedidos} />
-                  <FieldSelect label="Nome do cliente" value={ped.colunaClienteNome} onChange={v => setPed(p => ({ ...p, colunaClienteNome: v }))} options={colsPedidos} />
-                  <FieldSelect label="Observação (opcional)" value={ped.colunaObservacao} onChange={v => setPed(p => ({ ...p, colunaObservacao: v }))} options={colsPedidos} />
+              <div className="flex items-center gap-2 mb-4">
+                {entidade === "pedidos" ? <Table2 className="size-5 text-orange-500" /> : <Database className="size-5 text-orange-500" />}
+                <h2 className="font-bold text-zinc-800">
+                  {entidade === "pedidos" ? "Mapeamento de Dados (Pedidos)" : `Query SQL (${entidade === "clientes" ? "Clientes" : "Produtos"})`}
+                </h2>
+              </div>
+              
+              <div className="flex gap-2 mb-4">
+                <button onClick={() => { setEntidade("pedidos"); }} className={cn("px-4 py-2 text-sm font-semibold rounded-lg border-2", entidade === "pedidos" ? "border-orange-500 bg-orange-50 text-orange-700" : "border-zinc-200 text-zinc-600 hover:border-zinc-300 transition-all")}>📦 Pedidos</button>
+                <button onClick={() => { setEntidade("clientes"); setModo("sql"); }} className={cn("px-4 py-2 text-sm font-semibold rounded-lg border-2", entidade === "clientes" ? "border-orange-500 bg-orange-50 text-orange-700" : "border-zinc-200 text-zinc-600 hover:border-zinc-300 transition-all")}>👥 Clientes</button>
+                <button onClick={() => { setEntidade("produtos"); setModo("sql"); }} className={cn("px-4 py-2 text-sm font-semibold rounded-lg border-2", entidade === "produtos" ? "border-orange-500 bg-orange-50 text-orange-700" : "border-zinc-200 text-zinc-600 hover:border-zinc-300 transition-all")}>🏷️ Produtos</button>
+              </div>
+
+              {entidade === "pedidos" && (
+                <div className="flex gap-4 mb-4 border-b border-zinc-200">
+                  <button onClick={() => setModo("visual")} className={cn("pb-2 px-2 text-sm font-bold border-b-2", modo === "visual" ? "border-orange-500 text-orange-600" : "border-transparent text-zinc-500")}>Mapeamento Visual</button>
+                  <button onClick={() => setModo("sql")} className={cn("pb-2 px-2 text-sm font-bold border-b-2", modo === "sql" ? "border-orange-500 text-orange-600" : "border-transparent text-zinc-500")}>Query SQL Livre</button>
                 </div>
-              </>}
+              )}
+
+              {entidade === "pedidos" && modo === "visual" ? (
+                <>
+                  <div className="mb-2 font-semibold text-zinc-700 text-sm">Tabela de Pedidos (Cabeçalho)</div>
+                  <FieldSelect label="Qual tabela contém os pedidos?" value={ped.tabela} required onChange={v => { setPed(p => ({ ...p, tabela: v })); if (v) fetchColunas(v, "ped"); }} options={tabelas} />
+                  {ped.tabela && <>
+                    <div className="grid grid-cols-2 gap-4">
+                      <FieldSelect label="ID do pedido" value={ped.colunaId} onChange={v => setPed(p => ({ ...p, colunaId: v }))} options={colsPedidos} required />
+                      <FieldSelect label="Data do pedido" value={ped.colunaData} onChange={v => setPed(p => ({ ...p, colunaData: v }))} options={colsPedidos} required />
+                      <FieldSelect label="Status do pedido" value={ped.colunaStatus} onChange={v => setPed(p => ({ ...p, colunaStatus: v }))} options={colsPedidos} />
+                      <FieldSelect label="Código do cliente" value={ped.colunaClienteId} onChange={v => setPed(p => ({ ...p, colunaClienteId: v }))} options={colsPedidos} />
+                      <FieldSelect label="Nome do cliente" value={ped.colunaClienteNome} onChange={v => setPed(p => ({ ...p, colunaClienteNome: v }))} options={colsPedidos} />
+                      <FieldSelect label="Observação (opcional)" value={ped.colunaObservacao} onChange={v => setPed(p => ({ ...p, colunaObservacao: v }))} options={colsPedidos} />
+                    </div>
+                  </>}
+                </>
+              ) : (
+                <div className="pt-2">
+                  {entidade === "pedidos" && (
+                    <p className="text-xs text-zinc-500 mb-2">Se preenchido, ignoramos as tabelas e executamos apenas esse SQL. Colunas obrigatórias via AS: <b>erpId, dataEmissao, produtoCodigo, quantidade</b> (Opcionais: clienteErpId, clienteNome, statusErp, observacao, produtoDescricao, ordemEntrega).</p>
+                  )}
+                  {entidade === "clientes" && (
+                    <p className="text-xs text-zinc-500 mb-2">
+                      Colunas esperadas via AS: <b className="text-red-500">nome</b> (obrigatório), <b>codigoErp</b> (recomendado para ID único), <b>endereco</b>, <b>lat</b>, <b>lng</b> (opcionais).
+                    </p>
+                  )}
+                  {entidade === "produtos" && (
+                    <p className="text-xs text-zinc-500 mb-2">
+                      Colunas esperadas via AS: <b className="text-red-500">descricao, comprimentoUtil, larguraUtil, alturaUtil, pesoKg</b> (obrigatórios), <b>sku</b> (opcional). Use . ou , para decimais.
+                    </p>
+                  )}
+                  
+                  <div className="bg-zinc-900 text-green-400 p-3 rounded-lg font-mono text-[11px] mb-3 whitespace-pre-wrap leading-relaxed shadow-inner">
+                    <span className="text-zinc-500">{`-- Exemplo mínimo copiável:`}</span>
+                    <br/>
+                    {entidade === "pedidos" && (
+                      <>
+                        <span className="text-blue-300">SELECT</span> p.id_pedido <span className="text-pink-400">AS erpId</span>, p.dt_emissao <span className="text-pink-400">AS dataEmissao</span>, i.cod_produto <span className="text-pink-400">AS produtoCodigo</span>, i.qtde <span className="text-pink-400">AS quantidade</span>
+                        <br/><span className="text-blue-300">FROM</span> tb_pedidos p WITH (NOLOCK)
+                        <br/><span className="text-blue-300">INNER JOIN</span> tb_itens i WITH (NOLOCK) <span className="text-blue-300">ON</span> p.id_pedido = i.id_pedido
+                        <br/><span className="text-blue-300">WHERE</span> p.dt_emissao {`>`} <span className="text-yellow-300">{`'{{DATA_CORTE}}'`}</span>
+                      </>
+                    )}
+                    {entidade === "clientes" && (
+                      <>
+                        <span className="text-blue-300">SELECT</span> c.razao_social <span className="text-pink-400">AS nome</span>, c.cd_cliente <span className="text-pink-400">AS codigoErp</span>, c.ds_endereco <span className="text-pink-400">AS endereco</span>
+                        <br/><span className="text-blue-300">FROM</span> tb_clientes c WITH (NOLOCK)
+                      </>
+                    )}
+                    {entidade === "produtos" && (
+                      <>
+                        <span className="text-blue-300">SELECT</span> p.ds_produto <span className="text-pink-400">AS descricao</span>, p.cd_barra <span className="text-pink-400">AS sku</span>, p.comp <span className="text-pink-400">AS comprimentoUtil</span>, p.larg <span className="text-pink-400">AS larguraUtil</span>, p.alt <span className="text-pink-400">AS alturaUtil</span>, p.peso <span className="text-pink-400">AS pesoKg</span>
+                        <br/><span className="text-blue-300">FROM</span> tb_produtos p WITH (NOLOCK)
+                      </>
+                    )}
+                  </div>
+                  <textarea 
+                    value={queryLivre} 
+                    onChange={e => setQueryLivre(e.target.value)} 
+                    placeholder="Cole sua query customizada aqui..."
+                    className="w-full h-40 rounded-lg border border-zinc-200 bg-white shadow-inner p-3 text-sm text-zinc-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-400"
+                  />
+                </div>
+              )}
             </div>
           )}
 
-          {/* ── Passo 2: Tabela Itens ── */}
-          {step === 2 && (
+          {/* ── Passo 2: Tabela Itens (Apenas Pedidos) ── */}
+          {entidade === "pedidos" && step === 2 && (
             <div className="space-y-4">
               <div className="flex items-center gap-2 mb-4"><Table2 className="size-5 text-orange-500" /><h2 className="font-bold text-zinc-800">Tabela de Itens do Pedido</h2></div>
               <FieldSelect label="Qual tabela contém os itens?" value={itens.tabela} required onChange={v => { setItens(i => ({ ...i, tabela: v })); if (v) fetchColunas(v, "itens"); }} options={tabelas} />
@@ -221,8 +318,8 @@ export default function NovaConexaoPage() {
             </div>
           )}
 
-          {/* ── Passo 3: Configuração ── */}
-          {step === 3 && (
+          {/* ── Passo Final: Configuração ── */}
+          {((entidade === "pedidos" && step === 3) || (entidade !== "pedidos" && step === 2)) && (
             <div className="space-y-5">
               <div className="flex items-center gap-2 mb-4"><Settings2 className="size-5 text-orange-500" /><h2 className="font-bold text-zinc-800">Configuração da Sincronização</h2></div>
               <div><label className="block text-xs font-semibold text-zinc-600 mb-1">Nome da conexão *</label><Input value={cfg.nome} onChange={e => setCfg(c => ({ ...c, nome: e.target.value }))} placeholder={`ERP ${creds.tipoBanco} — ${creds.host}`} /></div>
@@ -253,30 +350,51 @@ export default function NovaConexaoPage() {
                 </div>
                 <p className="text-xs text-zinc-400 mt-1">Deixe vazio para importar todos os status. Pressione Enter para adicionar.</p>
               </div>
+
+
+
               {/* Resumo */}
               <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-4 space-y-1 text-sm">
                 <p className="font-semibold text-zinc-700 mb-2">📋 Resumo da configuração</p>
                 <p className="text-zinc-600"><span className="font-medium">Banco:</span> {creds.tipoBanco} em {creds.host}:{creds.porta}/{creds.database}</p>
-                <p className="text-zinc-600"><span className="font-medium">Tabela pedidos:</span> {ped.tabela} (ID: {ped.colunaId}, Data: {ped.colunaData})</p>
-                <p className="text-zinc-600"><span className="font-medium">Tabela itens:</span> {itens.tabela} (FK: {itens.fkPedido}, Produto: {itens.colunaProdutoCodigo})</p>
+                <p className="text-zinc-600"><span className="font-medium">Entidade:</span> {entidade === "pedidos" ? "📦 Pedidos" : entidade === "clientes" ? "👥 Clientes" : "🏷️ Produtos"}</p>
+                {entidade === "pedidos" && modo === "visual" && (
+                  <>
+                    <p className="text-zinc-600"><span className="font-medium">Tabela pedidos:</span> {ped.tabela} (ID: {ped.colunaId}, Data: {ped.colunaData})</p>
+                    <p className="text-zinc-600"><span className="font-medium">Tabela itens:</span> {itens.tabela} (FK: {itens.fkPedido}, Produto: {itens.colunaProdutoCodigo})</p>
+                  </>
+                )}
+                {modo === "sql" && (
+                  <p className="text-zinc-600"><span className="font-medium">Modo:</span> Query SQL Customizada</p>
+                )}
                 <p className="text-zinc-600"><span className="font-medium">Sync:</span> a cada {cfg.interval} min</p>
                 {cfg.filtroStatus.length > 0 && <p className="text-zinc-600"><span className="font-medium">Status:</span> {cfg.filtroStatus.join(", ")}</p>}
               </div>
+
+              {/* Preview do SQL */}
+              <div className="rounded-xl bg-slate-900 border border-slate-800 p-4 space-y-2 text-sm text-slate-300 font-mono shadow-inner overflow-x-auto">
+                <div className="flex items-center gap-2 text-orange-400 font-sans font-semibold text-xs mb-2 uppercase tracking-wide">
+                  <Database className="size-4" /> Pré-visualização do SQL Final que será executado:
+                </div>
+                <pre className="text-[11px] whitespace-pre-wrap text-blue-200">{sqlPreview}</pre>
+              </div>
+
               {error && <div className="flex items-center gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg p-3"><AlertCircle className="size-4 shrink-0" />{error}</div>}
             </div>
           )}
 
           {/* Nav buttons */}
           <div className="flex justify-between mt-8 pt-6 border-t border-zinc-100">
-            <Button variant="outline" onClick={() => step > 0 ? setStep(s => s - 1) : router.back()} className="gap-2">
+            <Button variant="outline" onClick={() => step > 0 ? ((entidade === "pedidos" && step === 3 && modo === "sql") ? setStep(1) : setStep(s => s - 1)) : router.back()} className="gap-2">
               <ChevronLeft className="size-4" />{step === 0 ? "Cancelar" : "Voltar"}
             </Button>
-            {step < 3 ? (
-              <Button onClick={() => setStep(s => s + 1)}
+            {((entidade === "pedidos" && step < 3) || (entidade !== "pedidos" && step < 2)) ? (
+              <Button onClick={() => (entidade === "pedidos" && step === 1 && modo === "sql" ? setStep(3) : setStep(s => s + 1))}
                 disabled={
                   (step === 0 && testStatus !== "ok") ||
-                  (step === 1 && (!ped.tabela || !ped.colunaId || !ped.colunaData)) ||
-                  (step === 2 && (!itens.tabela || !itens.fkPedido || !itens.colunaProdutoCodigo || !itens.colunaQuantidade))
+                  (step === 1 && entidade === "pedidos" && modo === "visual" && (!ped.tabela || !ped.colunaId || !ped.colunaData)) ||
+                  (step === 1 && (entidade !== "pedidos" || modo === "sql") && !queryLivre.trim()) ||
+                  (step === 2 && entidade === "pedidos" && (!itens.tabela || !itens.fkPedido || !itens.colunaProdutoCodigo || !itens.colunaQuantidade))
                 }
                 style={{ backgroundColor: '#f97316', color: 'white' }} className="gap-2 hover:bg-orange-600">
                 Próximo <ChevronRight className="size-4" />

@@ -20,7 +20,7 @@ import {
   clientes,
 } from "@/lib/db/schema";
 import { createConnector, type ConexaoConfig } from "@/lib/connectors";
-import { buildOrderSyncQuery, groupRowsByOrder, type MapeamentoColunasPedido } from "./queryBuilder";
+import { buildOrderSyncQuery, groupRowsByOrder, type MapeamentoConexao } from "./queryBuilder";
 import { decryptCredentials } from "@/lib/sync/crypto";
 
 export interface SyncErro {
@@ -31,7 +31,8 @@ export interface SyncErro {
 
 export interface SyncResult {
   pedidosNovos: number;
-  pedidosIgnorados: number; // já existiam (onConflictDoNothing)
+  pedidosAtualizados: number;
+  pedidosIgnorados: number; // já existiam ou ignorados por regra
   erros: SyncErro[];
 }
 
@@ -39,7 +40,7 @@ export interface SyncResult {
  * Executa a sincronização para uma conexão específica.
  */
 export async function syncPedidos(conexaoId: string): Promise<SyncResult> {
-  const result: SyncResult = { pedidosNovos: 0, pedidosIgnorados: 0, erros: [] };
+  const result: SyncResult = { pedidosNovos: 0, pedidosAtualizados: 0, pedidosIgnorados: 0, erros: [] };
 
   // 1. Carrega a configuração da conexão
   const [conexao] = await db
@@ -59,7 +60,7 @@ export async function syncPedidos(conexaoId: string): Promise<SyncResult> {
   }
 
   const rawConfig = conexao.config as Record<string, unknown>;
-  const mapeamento = conexao.mapeamentoColunas as MapeamentoColunasPedido;
+  const mapeamento = conexao.mapeamentoColunas as MapeamentoConexao;
 
   // Descriptografa as credenciais
   const credenciais = decryptCredentials(rawConfig.senhaEncriptada as string);
@@ -137,31 +138,71 @@ export async function syncPedidos(conexaoId: string): Promise<SyncResult> {
         }
       }
 
-      // 4b. Upsert do pedido (onConflictDoNothing — não reprocessa pedidos já importados)
-      const [pedidoInserido] = await db
-        .insert(pedidos)
-        .values({
-          empresaId: conexao.empresaId!,
-          conexaoId: conexao.id,
-          erpId,
-          clienteNome: header.clienteNome ? String(header.clienteNome) : null,
-          clienteErpId: header.clienteErpId ? String(header.clienteErpId) : null,
-          clienteId,
-          dataEmissao: header.dataEmissao ? new Date(String(header.dataEmissao)) : null,
-          statusErp: header.statusErp ? String(header.statusErp) : null,
-          observacao: header.observacao ? String(header.observacao) : null,
-          dadosOriginaisJson: header,
-          status: clienteId ? "pendente" : "com_erros",
-        })
-        .onConflictDoNothing()
-        .returning({ id: pedidos.id });
+      // 4b. Verifica se o pedido já existe
+      const [pedidoExistente] = await db
+        .select({ id: pedidos.id, status: pedidos.status })
+        .from(pedidos)
+        .where(
+          and(
+            eq(pedidos.empresaId, conexao.empresaId!),
+            eq(pedidos.erpId, erpId)
+          )
+        )
+        .limit(1);
 
-      if (!pedidoInserido) {
-        result.pedidosIgnorados++;
-        continue;
+      let pedidoIdParaItens: string;
+
+      if (pedidoExistente) {
+        // Bloqueia atualizações para pedidos em rota ou concluídos
+        if (pedidoExistente.status === "em_rota" || pedidoExistente.status === "concluido") {
+          result.pedidosIgnorados++;
+          console.warn(`[sync] Pedido ${erpId} ignorado pois está com status '${pedidoExistente.status}'`);
+          continue;
+        }
+
+        // Faz update dos dados principais
+        await db
+          .update(pedidos)
+          .set({
+            clienteNome: header.clienteNome ? String(header.clienteNome) : null,
+            clienteErpId: header.clienteErpId ? String(header.clienteErpId) : null,
+            clienteId,
+            dataEmissao: header.dataEmissao ? new Date(String(header.dataEmissao)) : null,
+            statusErp: header.statusErp ? String(header.statusErp) : null,
+            observacao: header.observacao ? String(header.observacao) : null,
+            dadosOriginaisJson: header,
+            status: clienteId ? "pendente" : "com_erros", // Será reavaliado no passo 4d
+          })
+          .where(eq(pedidos.id, pedidoExistente.id));
+
+        // Deleta itens antigos para recriá-los limpos
+        await db.delete(pedidoItens).where(eq(pedidoItens.pedidoId, pedidoExistente.id));
+        
+        pedidoIdParaItens = pedidoExistente.id;
+        result.pedidosAtualizados++;
+      } else {
+        // Insere pedido novo
+        const [pedidoInserido] = await db
+          .insert(pedidos)
+          .values({
+            empresaId: conexao.empresaId!,
+            conexaoId: conexao.id,
+            erpId,
+            clienteNome: header.clienteNome ? String(header.clienteNome) : null,
+            clienteErpId: header.clienteErpId ? String(header.clienteErpId) : null,
+            clienteId,
+            dataEmissao: header.dataEmissao ? new Date(String(header.dataEmissao)) : null,
+            statusErp: header.statusErp ? String(header.statusErp) : null,
+            observacao: header.observacao ? String(header.observacao) : null,
+            dadosOriginaisJson: header,
+            status: clienteId ? "pendente" : "com_erros",
+          })
+          .returning({ id: pedidos.id });
+          
+        pedidoIdParaItens = pedidoInserido.id;
+        result.pedidosNovos++;
       }
 
-      result.pedidosNovos++;
       let todosProdutosResolvidos = clienteId !== null;
 
       // 4c. Insere itens com match de produto
@@ -191,7 +232,7 @@ export async function syncPedidos(conexaoId: string): Promise<SyncResult> {
         }
 
         await db.insert(pedidoItens).values({
-          pedidoId: pedidoInserido.id,
+          pedidoId: pedidoIdParaItens,
           produtoErpCodigo: produtoCodigo,
           produtoErpDescricao: produtoDescricao,
           quantidade: item.quantidade ? Number(item.quantidade) : 1,
@@ -209,7 +250,7 @@ export async function syncPedidos(conexaoId: string): Promise<SyncResult> {
           errosJson: pedidoErros.length > 0 ? pedidoErros : null,
           atualizadoEm: new Date(),
         })
-        .where(eq(pedidos.id, pedidoInserido.id));
+        .where(eq(pedidos.id, pedidoIdParaItens));
     }
 
     // 5. Atualiza timestamp da última sincronização

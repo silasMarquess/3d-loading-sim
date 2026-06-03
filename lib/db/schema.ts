@@ -230,6 +230,9 @@ export const pedidos = pgTable(
     clienteId: uuid("cliente_id").references(() => clientes.id, {
       onDelete: "set null",
     }),
+    carregamentoId: uuid("carregamento_id").references(() => carregamentos.id, {
+      onDelete: "set null",
+    }),
     dataEmissao: timestamp("data_emissao"),
     statusErp: text("status_erp"),    // Status original no ERP
     status: statusPedidoEnum("status").notNull().default("pendente"),
@@ -331,6 +334,7 @@ export const carregamentosRelations = relations(carregamentos, ({ one, many }) =
     references: [vehicles.id],
   }),
   itens: many(carregamentoItens),
+  pedidos: many(pedidos),
 }));
 
 export const carregamentoItensRelations = relations(carregamentoItens, ({ one }) => ({
@@ -387,6 +391,10 @@ export const pedidosRelations = relations(pedidos, ({ one, many }) => ({
   cliente: one(clientes, {
     fields: [pedidos.clienteId],
     references: [clientes.id],
+  }),
+  carregamento: one(carregamentos, {
+    fields: [pedidos.carregamentoId],
+    references: [carregamentos.id],
   }),
   itens: many(pedidoItens),
 }));

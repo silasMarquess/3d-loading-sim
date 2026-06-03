@@ -16,6 +16,7 @@ export interface ClientMapData {
   nome: string;
   lat: number;
   lng: number;
+  ordemVisita?: number;
 }
 
 interface RouteMapProps {

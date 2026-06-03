@@ -53,7 +53,7 @@ export async function createCarregamento(data: {
       if (data.pedidoIds && data.pedidoIds.length > 0) {
         await tx
           .update(pedidos)
-          .set({ status: "em_rota", atualizadoEm: new Date() })
+          .set({ status: "em_rota", carregamentoId: novoCarregamento.id, atualizadoEm: new Date() })
           .where(inArray(pedidos.id, data.pedidoIds));
       }
 
@@ -156,3 +156,115 @@ export async function getCarregamentoById(id: string) {
     items,
   };
 }
+
+export async function updateCarregamento(id: string, data: {
+  idVeiculo: string;
+  rotaJson: any;
+  pedidoIds?: string[];
+  items: {
+    produtoId: string;
+    clienteId: string;
+    quantidade: number;
+    ordemDescarga: number;
+  }[];
+}) {
+  try {
+    const session = await getSession();
+    const empresaId = session?.empresaId;
+    
+    if (!empresaId) {
+      throw new Error("Não autenticado");
+    }
+
+    return await db.transaction(async (tx) => {
+      // 1. Atualizar o carregamento
+      await tx
+        .update(carregamentos)
+        .set({
+          idVeiculo: data.idVeiculo,
+          rotaJson: data.rotaJson,
+        })
+        .where(and(eq(carregamentos.id, id), eq(carregamentos.empresaId, empresaId)));
+
+      // 2. Deletar os itens antigos e inserir os novos
+      await tx.delete(carregamentoItens).where(eq(carregamentoItens.carregamentoId, id));
+
+      if (data.items.length > 0) {
+        const itensToInsert = data.items.map((item) => ({
+          carregamentoId: id,
+          produtoId: item.produtoId,
+          clienteId: item.clienteId,
+          quantidade: item.quantidade,
+          ordemDescarga: item.ordemDescarga,
+        }));
+
+        await tx.insert(carregamentoItens).values(itensToInsert);
+      }
+
+      // 3. Atualizar pedidos vinculados
+      // a) Reseta os pedidos que pertenciam a este carregamento mas não estão mais selecionados
+      await tx
+        .update(pedidos)
+        .set({ status: "pronto", carregamentoId: null, atualizadoEm: new Date() })
+        .where(eq(pedidos.carregamentoId, id));
+
+      // b) Vincula os novos pedidos
+      if (data.pedidoIds && data.pedidoIds.length > 0) {
+        await tx
+          .update(pedidos)
+          .set({ status: "em_rota", carregamentoId: id, atualizadoEm: new Date() })
+          .where(inArray(pedidos.id, data.pedidoIds));
+      }
+
+      return { success: true, carregamentoId: id };
+    });
+  } catch (error) {
+    console.error("Error updating carregamento:", error);
+    return { success: false, error: "Falha ao atualizar o carregamento" };
+  }
+}
+
+export async function getCarregamentoPedidos(carregamentoId: string) {
+  const session = await getSession();
+  const empresaId = session?.empresaId;
+  
+  if (!empresaId) return [];
+
+  const records = await db
+    .select({ id: pedidos.id })
+    .from(pedidos)
+    .where(and(eq(pedidos.carregamentoId, carregamentoId), eq(pedidos.empresaId, empresaId)));
+
+  return records.map(r => r.id);
+}
+
+export async function cancelCarregamento(id: string) {
+  try {
+    const session = await getSession();
+    const empresaId = session?.empresaId;
+    
+    if (!empresaId) {
+      throw new Error("Não autenticado");
+    }
+
+    return await db.transaction(async (tx) => {
+      // 1. Atualizar o status do carregamento para "cancelado"
+      await tx
+        .update(carregamentos)
+        .set({ status: "cancelado" })
+        .where(and(eq(carregamentos.id, id), eq(carregamentos.empresaId, empresaId)));
+
+      // 2. Liberar os pedidos vinculados (voltam para "pronto" e carregamentoId = null)
+      await tx
+        .update(pedidos)
+        .set({ status: "pronto", carregamentoId: null, atualizadoEm: new Date() })
+        .where(and(eq(pedidos.carregamentoId, id), eq(pedidos.empresaId, empresaId)));
+
+      return { success: true };
+    });
+  } catch (error) {
+    console.error("Error canceling carregamento:", error);
+    return { success: false, error: "Falha ao cancelar o carregamento" };
+  }
+}
+

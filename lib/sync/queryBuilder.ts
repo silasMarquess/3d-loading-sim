@@ -3,8 +3,10 @@
  * O mapeamento é salvo em empresa_conexoes.mapeamento_colunas como JSON.
  */
 
-export interface MapeamentoColunasPedido {
-  pedidos: {
+export interface MapeamentoConexao {
+  entidade?: "pedidos" | "clientes" | "produtos"; // Qual entidade esta conexão importa (default: pedidos)
+  queryLivre?: string; // Query SQL customizada (se preenchida, ignora a montagem dinâmica para pedidos; obrigatória para clientes/produtos)
+  pedidos?: {
     tabela: string;
     colunas: {
       id: string;           // ex: "cd_pedido"
@@ -15,7 +17,7 @@ export interface MapeamentoColunasPedido {
       observacao?: string;  // ex: "obs_pedido"
     };
   };
-  itens: {
+  itens?: {
     tabela: string;
     fkPedido: string;       // ex: "cd_pedido" (coluna que faz join com pedidos)
     colunas: {
@@ -33,10 +35,24 @@ export interface MapeamentoColunasPedido {
  * Busca apenas pedidos mais novos que ultimaSincronizacao (null = todos).
  */
 export function buildOrderSyncQuery(
-  mapeamento: MapeamentoColunasPedido,
+  mapeamento: MapeamentoConexao,
   ultimaSincronizacao: Date | null,
   tipoBanco: "sqlserver" | "postgresql" | "mysql" | "oracle" | "firebird" = "sqlserver"
 ): string {
+  const iso = ultimaSincronizacao ? ultimaSincronizacao.toISOString() : "1900-01-01T00:00:00.000Z";
+
+  // Se o usuário forneceu uma query livre, apenas aplicamos o replace da data e retornamos
+  if (mapeamento.queryLivre && mapeamento.queryLivre.trim() !== "") {
+    return mapeamento.queryLivre
+      .replace(/\{\{DATA_CORTE\}\}/g, iso)
+      .replace(/\{\{DATA_CORTE_SIMPLES\}\}/g, iso.replace("T", " ").replace("Z", ""))
+      .trim();
+  }
+
+  if (!mapeamento.pedidos || !mapeamento.itens) {
+    throw new Error("Mapeamento visual de pedidos incompleto.");
+  }
+
   const { pedidos: p, itens: i } = mapeamento;
 
   const selectCols = [
@@ -56,7 +72,6 @@ export function buildOrderSyncQuery(
 
   // Filtro de data incremental — sintaxe varia por banco
   if (ultimaSincronizacao) {
-    const iso = ultimaSincronizacao.toISOString();
     const dateFilter: Record<typeof tipoBanco, string> = {
       sqlserver:  `p.${p.colunas.data} > '${iso}'`,
       postgresql: `p.${p.colunas.data} > '${iso}'::timestamptz`,
@@ -77,12 +92,14 @@ export function buildOrderSyncQuery(
     ? `WHERE ${whereClauses.join("\n        AND ")}`
     : "";
 
+  const noLock = tipoBanco === "sqlserver" ? " WITH (NOLOCK)" : "";
+
   // ORDER BY data — garante que processamos em ordem cronológica
   return `
     SELECT
       ${selectCols}
-    FROM ${p.tabela} p
-    INNER JOIN ${i.tabela} i
+    FROM ${p.tabela} p${noLock}
+    INNER JOIN ${i.tabela} i${noLock}
       ON i.${i.fkPedido} = p.${p.colunas.id}
     ${whereClause}
     ORDER BY p.${p.colunas.data} ASC

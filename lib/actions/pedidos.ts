@@ -3,14 +3,27 @@
 import { db } from "../db";
 import { pedidos, clientes, pedidoItens } from "../db/schema";
 import { getSession } from "../auth/session";
-import { eq, desc, and, sql, inArray } from "drizzle-orm";
+import { eq, desc, and, or, sql, inArray } from "drizzle-orm";
 
-export async function getPedidos() {
+export async function getPedidos(carregamentoId?: string) {
   const session = await getSession();
   const empresaId = session?.empresaId;
   if (!empresaId) return [];
 
-  // Busca todos os pedidos pendentes, com_erros ou prontos (ainda não roteirizados "em_rota")
+  const whereClause = carregamentoId
+    ? and(
+        eq(pedidos.empresaId, empresaId),
+        or(
+          inArray(pedidos.status, ["pendente", "com_erros", "pronto"]),
+          eq(pedidos.carregamentoId, carregamentoId)
+        )
+      )
+    : and(
+        eq(pedidos.empresaId, empresaId),
+        inArray(pedidos.status, ["pendente", "com_erros", "pronto"])
+      );
+
+  // Busca todos os pedidos
   const records = await db
     .select({
       id: pedidos.id,
@@ -30,12 +43,7 @@ export async function getPedidos() {
     })
     .from(pedidos)
     .leftJoin(clientes, eq(pedidos.clienteId, clientes.id))
-    .where(
-      and(
-        eq(pedidos.empresaId, empresaId),
-        inArray(pedidos.status, ["pendente", "com_erros", "pronto"])
-      )
-    )
+    .where(whereClause)
     .orderBy(desc(pedidos.dataEmissao));
 
   // Para cada pedido, busca o total de itens e detalhes do item para info visual
