@@ -379,6 +379,7 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
   const [ordersList, setOrdersList] = useState<PedidoInfo[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState("");
+  const [erpIdFilter, setErpIdFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<"todos" | "prontos" | "incompletos">("todos");
 
   // Roteirização e Cubagem
@@ -516,19 +517,21 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
   // Filtro e Busca de Pedidos para a Mesa de Operações (comporta centenas de pedidos)
   const filteredOrders = useMemo(() => {
     return ordersList.filter(pedido => {
-      const matchesSearch = 
-        (pedido.erpId || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      const matchesSearch =
         (pedido.cliente?.nome || pedido.clienteNome || "Cliente Desconhecido").toLowerCase().includes(searchQuery.toLowerCase());
-      
+
+      const matchesErpId = erpIdFilter.trim() === "" ||
+        String(pedido.erpId || "").toLowerCase().includes(erpIdFilter.trim().toLowerCase());
+
       if (statusFilter === "prontos") {
-        return matchesSearch && pedido.status === "pronto";
+        return matchesSearch && matchesErpId && pedido.status === "pronto";
       }
       if (statusFilter === "incompletos") {
-        return matchesSearch && pedido.status !== "pronto";
+        return matchesSearch && matchesErpId && pedido.status !== "pronto";
       }
-      return matchesSearch;
+      return matchesSearch && matchesErpId;
     });
-  }, [ordersList, searchQuery, statusFilter]);
+  }, [ordersList, searchQuery, erpIdFilter, statusFilter]);
 
   // Ordena os pedidos filtrados para que os selecionados fiquem sempre no topo, garantindo que não sumam da tela ao paginar/limitar
   const sortedFilteredOrders = useMemo(() => {
@@ -539,10 +542,19 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
     });
   }, [filteredOrders, selectedIds]);
 
-  // Limita a renderização DOM a 50 itens por vez para performance extrema com 1000+ registros
+  const PAGE_SIZE = 20;
+  const [currentPage, setCurrentPage] = React.useState(1);
+
+  // Reset page when filter changes
+  React.useEffect(() => { setCurrentPage(1); }, [searchQuery, erpIdFilter, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedFilteredOrders.length / PAGE_SIZE));
+
+  // Paginated orders - selected always go first (already sorted)
   const visibleOrders = useMemo(() => {
-    return sortedFilteredOrders.slice(0, 50);
-  }, [sortedFilteredOrders]);
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return sortedFilteredOrders.slice(start, start + PAGE_SIZE);
+  }, [sortedFilteredOrders, currentPage]);
 
   const counts = useMemo(() => {
     const total = ordersList.length;
@@ -959,21 +971,41 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
       {step === 1 ? (
         <>
           {/* PASSO 1 ESQUERDA: Mesa de Operações (Pedidos) */}
-          <div className="w-[460px] shrink-0 flex flex-col border-r bg-white h-full shadow-sm z-10">
-            <div className="p-4 border-b space-y-3 shrink-0 bg-white">
-              <div>
-                <h1 className="text-xl font-bold text-zinc-900 tracking-tight">Mesa de Operações</h1>
-                <p className="text-xs text-zinc-500">Mapeamento de Rotas e Cubagem 3D</p>
-              </div>
-
+          <div className="w-[580px] shrink-0 flex flex-col border-r bg-white h-full shadow-sm z-10">
+          <div className="p-3 border-b space-y-2 shrink-0 bg-white">
               {/* BARRA DE BUSCA E FILTROS */}
               <div className="space-y-2">
-                <Input
-                  placeholder="Pesquisar pedido ou cliente..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-8 text-xs bg-zinc-50 border-zinc-200 focus:bg-white focus:ring-1 focus:ring-orange-500 transition-all placeholder:text-zinc-400"
-                />
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-[10px] font-bold font-mono">#</span>
+                    <Input
+                      placeholder="Nº pedido ERP..."
+                      value={erpIdFilter}
+                      onChange={(e) => setErpIdFilter(e.target.value)}
+                      className="h-8 text-xs bg-zinc-50 border-zinc-200 focus:bg-white focus:ring-1 focus:ring-orange-500 transition-all pl-6 font-mono placeholder:text-zinc-400 placeholder:font-sans w-full"
+                    />
+                    {erpIdFilter && (
+                      <button
+                        onClick={() => setErpIdFilter("")}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 text-sm leading-none"
+                      >×</button>
+                    )}
+                  </div>
+                  <div className="relative flex-[2]">
+                    <Input
+                      placeholder="Pesquisar cliente..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="h-8 text-xs bg-zinc-50 border-zinc-200 focus:bg-white focus:ring-1 focus:ring-orange-500 transition-all placeholder:text-zinc-400"
+                    />
+                    {searchQuery && (
+                      <button
+                        onClick={() => setSearchQuery("")}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 text-sm leading-none"
+                      >×</button>
+                    )}
+                  </div>
+                </div>
                 
                 <div className="flex bg-zinc-100 p-0.5 rounded-lg text-[11px] gap-0.5">
                   <button
@@ -1123,10 +1155,10 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
               )}
             </div>
 
-            <ScrollArea className="flex-1 p-4">
-              <div className="grid grid-cols-2 gap-3 pb-4">
+            <ScrollArea className="flex-1 p-3">
+              <div className="space-y-2 pb-4">
                 {filteredOrders.length === 0 && (
-                  <div className="col-span-2 text-center py-12 text-zinc-400">
+                  <div className="text-center py-12 text-zinc-400">
                     <Package className="w-8 h-8 mx-auto mb-2 opacity-20" />
                     Nenhum pedido encontrado.
                   </div>
@@ -1134,65 +1166,124 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                 {visibleOrders.map(pedido => {
                   const isReady = pedido.status === "pronto" || pedido.status === "em_rota";
                   const isSelected = selectedIds.has(pedido.id);
-                  
+                  const dataEmissao = pedido.dataEmissao ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }).format(new Date(pedido.dataEmissao)) : null;
+
                   return (
-                    <div 
+                    <div
                       key={pedido.id}
                       onClick={() => isReady ? toggleSelection(pedido.id) : handleOpenResolution(pedido)}
-                      className={`p-3 border rounded-xl shadow-xs transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 cursor-pointer flex flex-col justify-between h-[125px] ${
-                        isReady 
-                          ? isSelected 
-                            ? "border-orange-500 bg-orange-50 ring-1 ring-orange-500" 
-                            : "border-zinc-200 bg-white hover:border-orange-300 hover:bg-orange-50/50"
-                          : "border-red-200 bg-red-50/5 hover:border-red-300 hover:bg-red-50/10"
+                      className={`px-3 py-2.5 border rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-3 ${
+                        isReady
+                          ? isSelected
+                            ? "border-orange-400 bg-orange-50 ring-1 ring-orange-400"
+                            : "border-zinc-200 bg-white hover:border-orange-300 hover:bg-orange-50/40"
+                          : "border-red-200 bg-red-50/20 hover:border-red-300"
                       }`}
                     >
-                      <div className="flex justify-between items-start gap-1">
-                        <span className="font-semibold text-zinc-900 text-xs truncate max-w-[95px]" title={`Pedido #${pedido.erpId}`}>
-                          #{pedido.erpId}
-                        </span>
-                        {isReady ? (
-                          <Badge className="bg-green-150 text-green-700 hover:bg-green-100 border-green-200 text-[10px] px-1.5 py-0.5 h-5 shrink-0"><CheckCircle2 className="w-2.5 h-2.5 mr-1"/> Pronto</Badge>
-                        ) : (
-                          <Badge variant="destructive" className="bg-red-100 text-red-750 hover:bg-red-100 border-red-200 text-[10px] px-1.5 py-0.5 h-5 shrink-0"><AlertTriangle className="w-2.5 h-2.5 mr-1"/> Incompleto</Badge>
-                        )}
+                      {/* Checkbox visual */}
+                      <div className={`w-5 h-5 shrink-0 rounded-md border-2 flex items-center justify-center transition-colors ${
+                        isSelected ? "bg-orange-500 border-orange-500" : isReady ? "border-zinc-300" : "border-red-300"
+                      }`}>
+                        {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-white" />}
                       </div>
-                      
-                      <div className="space-y-0.5 text-xs text-zinc-650 mt-1 flex-1 flex flex-col justify-center">
-                        <div className="flex items-center text-zinc-700" title={pedido.cliente?.nome || pedido.clienteNome || "Cliente Desconhecido"}>
-                          <User className="w-3 h-3 mr-1.5 opacity-60 shrink-0" />
-                          <span className="truncate font-medium text-[11px]">{pedido.cliente?.nome || pedido.clienteNome || "Cliente Desconhecido"}</span>
+
+                      {/* Conteúdo principal */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-zinc-900 text-xs tracking-tight">
+                            #{pedido.erpId}
+                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {dataEmissao && (
+                              <span className="text-[10px] text-zinc-400 font-mono">{dataEmissao}</span>
+                            )}
+                            {isReady ? (
+                              <span className="inline-flex items-center gap-0.5 bg-emerald-100 text-emerald-700 text-[10px] font-semibold px-1.5 py-0.5 rounded-full">
+                                <CheckCircle2 className="w-2.5 h-2.5" /> Pronto
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-0.5 bg-red-100 text-red-700 text-[10px] font-semibold px-1.5 py-0.5 rounded-full">
+                                <AlertTriangle className="w-2.5 h-2.5" /> Incompleto
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <div className="flex items-center text-zinc-500 text-[11px]">
-                          <Package className="w-3 h-3 mr-1.5 opacity-60 shrink-0" />
-                          <span>{pedido.totalItens} volumes</span>
+
+                        <div className="flex items-center gap-3 mt-1">
+                          <div className="flex items-center gap-1 text-zinc-600 min-w-0">
+                            <User className="w-3 h-3 shrink-0 opacity-50" />
+                            <span className="text-[11px] font-medium truncate" title={pedido.cliente?.nome || pedido.clienteNome || ""}>
+                              {pedido.cliente?.nome || pedido.clienteNome || "Cliente Desconhecido"}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1 text-zinc-400 shrink-0">
+                            <Package className="w-3 h-3" />
+                            <span className="text-[11px]">{pedido.totalItens} vol.</span>
+                          </div>
                         </div>
                       </div>
 
-                      <div className="pt-1 mt-1 border-t border-dashed border-zinc-100 shrink-0">
-                        {isReady ? (
-                          <p className="text-[10px] text-zinc-400 font-medium truncate">
-                            {isSelected ? "Selecionado" : "Selecionar"}
-                          </p>
-                        ) : (
-                          <p className="text-[10px] text-red-600 font-semibold flex items-center gap-1 animate-pulse">
-                            <HelpCircle className="size-2.5" /> Resolver
-                          </p>
-                        )}
-                      </div>
+                      {/* Ação */}
+                      {!isReady && (
+                        <div className="shrink-0">
+                          <span className="text-[10px] text-red-600 font-semibold flex items-center gap-1">
+                            <HelpCircle className="size-3" /> Resolver
+                          </span>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
               </div>
-              
-              {filteredOrders.length > 50 && (
-                <div className="mt-2 p-3 bg-zinc-50 border border-zinc-200/50 border-dashed rounded-xl text-center">
-                  <p className="text-[11px] text-zinc-500 font-bold">
-                    Exibindo 50 de {filteredOrders.length} pedidos
-                  </p>
-                  <p className="text-[10px] text-zinc-400 mt-0.5 font-medium">
-                    Os pedidos selecionados sempre aparecem no topo. Refine a busca se necessário!
-                  </p>
+
+              {/* Paginação */}
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between pt-2 pb-3 px-1">
+                  <span className="text-[11px] text-zinc-400 font-medium">
+                    {((currentPage - 1) * PAGE_SIZE) + 1}–{Math.min(currentPage * PAGE_SIZE, sortedFilteredOrders.length)} de {sortedFilteredOrders.length}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                      disabled={currentPage === 1}
+                      className="w-7 h-7 flex items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50 disabled:opacity-30 disabled:cursor-not-allowed text-xs font-bold transition-all"
+                    >
+                      ‹
+                    </button>
+                    {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
+                      // Sliding window of pages
+                      let pageNum: number;
+                      if (totalPages <= 5) {
+                        pageNum = i + 1;
+                      } else if (currentPage <= 3) {
+                        pageNum = i + 1;
+                      } else if (currentPage >= totalPages - 2) {
+                        pageNum = totalPages - 4 + i;
+                      } else {
+                        pageNum = currentPage - 2 + i;
+                      }
+                      return (
+                        <button
+                          key={pageNum}
+                          onClick={() => setCurrentPage(pageNum)}
+                          className={`w-7 h-7 flex items-center justify-center rounded-lg text-xs font-bold transition-all ${
+                            currentPage === pageNum
+                              ? "bg-orange-500 text-white border border-orange-500"
+                              : "border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50"
+                          }`}
+                        >
+                          {pageNum}
+                        </button>
+                      );
+                    })}
+                    <button
+                      onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                      disabled={currentPage === totalPages}
+                      className="w-7 h-7 flex items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50 disabled:opacity-30 disabled:cursor-not-allowed text-xs font-bold transition-all"
+                    >
+                      ›
+                    </button>
+                  </div>
                 </div>
               )}
             </ScrollArea>

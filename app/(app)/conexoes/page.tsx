@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Plus, Plug, Play, CheckCircle2, AlertCircle, Clock, Loader2, Trash2, Power } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Plug, Play, CheckCircle2, AlertCircle, Clock, Loader2, Trash2, Power, Plus, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const BANCO_LABEL: Record<string, string> = {
@@ -121,6 +121,9 @@ export default function ConexoesPage() {
                     <Button variant="outline" size="sm" onClick={() => handleSync(c.id)} disabled={syncing === c.id} className="gap-1.5">
                       {syncing === c.id ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
                       Sincronizar
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => window.location.href = `/conexoes/${c.id}/editar`} className="text-zinc-400 hover:text-orange-600 hover:bg-orange-50" title="Editar conexão">
+                      <Pencil className="size-4" />
                     </Button>
                     <Button variant="ghost" size="sm" onClick={() => handleDelete(c.id)} className="text-zinc-400 hover:text-red-600 hover:bg-red-50" title="Remover conexão">
                       <Trash2 className="size-4" />

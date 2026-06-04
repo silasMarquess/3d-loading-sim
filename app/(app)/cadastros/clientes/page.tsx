@@ -170,14 +170,7 @@ export default function ClientesPage() {
 
       {/* ── Header ── */}
       <div className="flex flex-wrap justify-between items-start gap-3">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-            Cadastro de Clientes
-          </h2>
-          <p className="text-zinc-500 dark:text-zinc-400 text-sm">
-            Gerencie a lista de clientes e suas localizações.
-          </p>
-        </div>
+
         <div className="flex items-center gap-2">
           <Button
             variant="outline"

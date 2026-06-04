@@ -115,10 +115,7 @@ export default function VeiculosPage() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Cadastro de Veículos</h2>
-          <p className="text-zinc-500 dark:text-zinc-400">Gerencie a frota disponível para carregamento.</p>
-        </div>
+
 
         <div className="flex items-center gap-2">
           <Button

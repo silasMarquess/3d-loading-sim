@@ -151,15 +151,35 @@ export async function upsertClientsBatch(
         if (result.xmax === "0") inserted++;
         else updated++;
       } else {
-        // Insert simples sem codigoErp
-        await db.insert(clientes).values({
-          empresaId,
-          nome: row.nome,
-          endereco: row.endereco,
-          lat: row.lat?.toString(),
-          lng: row.lng?.toString(),
-        });
-        inserted++;
+        // Tenta achar cliente pelo nome para evitar duplicidade
+        const [existing] = await db
+          .select({ id: clientes.id })
+          .from(clientes)
+          .where(and(eq(clientes.empresaId, empresaId), eq(clientes.nome, row.nome)))
+          .limit(1);
+
+        if (existing) {
+          // Atualiza cliente existente (deduplicação por nome)
+          await db
+            .update(clientes)
+            .set({
+              endereco: row.endereco,
+              lat: row.lat?.toString(),
+              lng: row.lng?.toString(),
+            })
+            .where(eq(clientes.id, existing.id));
+          updated++;
+        } else {
+          // Insert simples se não encontrar nada
+          await db.insert(clientes).values({
+            empresaId,
+            nome: row.nome,
+            endereco: row.endereco,
+            lat: row.lat?.toString(),
+            lng: row.lng?.toString(),
+          });
+          inserted++;
+        }
       }
     } catch (err) {
       errors.push({ row: i + 2, message: err instanceof Error ? err.message : "Erro desconhecido" });

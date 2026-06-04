@@ -188,14 +188,7 @@ export default function ProdutosPage() {
 
       {/* ── Header ── */}
       <div className="flex flex-wrap justify-between items-start gap-3">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-            Cadastro de Produtos
-          </h2>
-          <p className="text-zinc-500 dark:text-zinc-400 text-sm">
-            Gerencie o catálogo de itens para carregamento.
-          </p>
-        </div>
+
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
