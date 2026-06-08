@@ -106,6 +106,8 @@ export const vehicles = pgTable(
     larguraUtil: decimal("largura_util").notNull(),
     alturaUtil: decimal("altura_util").notNull(),
     capacidadeKg: decimal("capacidade_kg"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => [
     index("vehicles_empresa_idx").on(t.empresaId),
@@ -129,6 +131,8 @@ export const products = pgTable(
     larguraUtil: decimal("largura_util").notNull(),
     alturaUtil: decimal("altura_util").notNull(),
     pesoKg: decimal("peso_kg").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => [
     index("products_empresa_idx").on(t.empresaId),
@@ -146,6 +150,8 @@ export const cidades = pgTable("cidades", {
   estado: text("estado").notNull(),
   lat: decimal("lat"),
   lng: decimal("lng"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
 // ─── Clientes ─────────────────────────────────────────────────────────────────
@@ -166,6 +172,9 @@ export const clientes = pgTable(
     lat: decimal("lat"),
     lng: decimal("lng"),
     semCoordenadas: boolean("sem_coordenadas").notNull().default(false), // Flag: importado sem lat/lng
+    geocodificadoEm: timestamp("geocodificado_em"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => [
     index("clientes_empresa_idx").on(t.empresaId),
@@ -264,6 +273,8 @@ export const pedidoItens = pgTable("pedido_itens", {
   produtoId: uuid("produto_id").references(() => products.id, {
     onDelete: "set null",
   }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
 // ─── Carregamentos ────────────────────────────────────────────────────────────
@@ -285,6 +296,8 @@ export const carregamentos = pgTable("carregamentos", {
     .notNull()
     .defaultNow(),
   statusAvaria: boolean("status_avaria").default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
 export const carregamentoItens = pgTable("carregamento_itens", {
@@ -300,6 +313,8 @@ export const carregamentoItens = pgTable("carregamento_itens", {
     .references(() => clientes.id, { onDelete: "restrict" }),
   quantidade: integer("quantidade").notNull().default(1),
   ordemDescarga: integer("ordem_descarga").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
 // ─── Relacionamentos ──────────────────────────────────────────────────────────

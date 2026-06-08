@@ -7,7 +7,7 @@ import { getEmpresaPerfil } from "@/lib/actions/empresa";
 import { computePacking } from "@/lib/packing/engine";
 import { RouteMap, ClientMapData } from "@/components/maps/RouteMap";
 import { Button } from "@/components/ui/button";
-import { Package, Truck, Calendar, ArrowLeft, Activity, Box, Map as MapIcon, Cuboid, Edit3, XCircle } from "lucide-react";
+import { Package, Truck, Calendar, ArrowLeft, Activity, Box, Map as MapIcon, Cuboid, Edit3, XCircle, Smartphone } from "lucide-react";
 import Link from "next/link";
 
 function formatDistance(meters: number) {
@@ -216,6 +216,14 @@ export default function CarregamentoDetailsPage() {
               </Button>
             </>
           )}
+          <Link href={`/motorista/${id}`} target="_blank">
+            <Button 
+              className="bg-zinc-900 hover:bg-zinc-800 text-white font-medium shadow-sm flex items-center gap-2"
+            >
+              <Smartphone className="h-4 w-4" />
+              Modo Motorista
+            </Button>
+          </Link>
           <Button 
             onClick={handleOpen3D} 
             disabled={isCalculating3D || routeClients.length === 0}

@@ -73,6 +73,8 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
   const [itens, setItens] = React.useState<ItensSelect>({ tabela: "", fkPedido: "", colunaProdutoCodigo: "", colunaProdutoDescricao: "", colunaQuantidade: "", colunaOrdemEntrega: "" });
   const [cfg, setCfg] = React.useState<SyncCfg>({ nome: "", filtroStatus: [], interval: 15 });
   const [queryLivre, setQueryLivre] = React.useState("");
+  const [extrairDimensoesDescricao, setExtrairDimensoesDescricao] = React.useState(false);
+  const [ordemDimensoes, setOrdemDimensoes] = React.useState<"CxLxA" | "LxCxA" | "AxLxC">("CxLxA");
 
   React.useEffect(() => {
     if (connectionId) {
@@ -91,6 +93,8 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
           setEntidade(map.entidade || "pedidos");
           setModo(map.modo === "sql" ? "sql" : "visual");
           if (map.queryLivre) setQueryLivre(map.queryLivre);
+          if (map.extrairDimensoesDescricao) setExtrairDimensoesDescricao(map.extrairDimensoesDescricao);
+          if (map.ordemDimensoes) setOrdemDimensoes(map.ordemDimensoes);
           if (map.tabelaPedido) {
             setPed({
               tabela: map.tabelaPedido, colunaId: map.colunaId || "", colunaData: map.colunaData || "",
@@ -175,7 +179,7 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
       mapeamentoColunas: {
         entidade,
         modo,
-        ...(modo === "sql" ? { queryLivre } : {
+        ...(modo === "sql" ? { queryLivre, extrairDimensoesDescricao, ordemDimensoes } : {
           tabelaPedido: ped.tabela, colunaId: ped.colunaId, colunaData: ped.colunaData, colunaStatus: ped.colunaStatus, colunaClienteId: ped.colunaClienteId, colunaClienteNome: ped.colunaClienteNome, colunaObservacao: ped.colunaObservacao,
           tabelaItens: itens.tabela, fkPedido: itens.fkPedido, colunaProdutoCodigo: itens.colunaProdutoCodigo, colunaProdutoDescricao: itens.colunaProdutoDescricao, colunaQuantidade: itens.colunaQuantidade, colunaOrdemEntrega: itens.colunaOrdemEntrega
         })
@@ -468,6 +472,33 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
                 </div>
                 <p className="text-xs text-zinc-400 mt-1">Deixe vazio para importar todos os status. Pressione Enter para adicionar.</p>
               </div>
+
+              {entidade === "produtos" && (
+                <div className="border border-orange-200 bg-orange-50/50 p-4 rounded-xl space-y-4">
+                  <h3 className="text-sm font-semibold text-zinc-800 flex items-center gap-2">
+                    <Table2 className="size-4 text-orange-500" /> Tratamento de Dimensões
+                  </h3>
+                  <label className="flex items-start gap-3">
+                    <input type="checkbox" checked={extrairDimensoesDescricao} onChange={e => setExtrairDimensoesDescricao(e.target.checked)} className="mt-1" />
+                    <div>
+                      <span className="block text-sm font-medium text-zinc-800">Extrair dimensões diretamente da descrição do produto</span>
+                      <span className="block text-xs text-zinc-500 mt-0.5">O sistema buscará padrões como "10x20x30" ou "1.5 x 2.0 x 0.5" na descrição para preencher comprimento, largura e altura caso não venham preenchidos na query.</span>
+                    </div>
+                  </label>
+                  
+                  {extrairDimensoesDescricao && (
+                    <div className="pl-7">
+                      <label className="block text-xs font-semibold text-zinc-600 mb-1">Qual a ordem esperada das medidas na descrição?</label>
+                      <select value={ordemDimensoes} onChange={e => setOrdemDimensoes(e.target.value as any)}
+                        className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800 focus:outline-none focus:ring-2 focus:ring-orange-400">
+                        <option value="CxLxA">Comprimento x Largura x Altura (CxLxA)</option>
+                        <option value="LxCxA">Largura x Comprimento x Altura (LxCxA)</option>
+                        <option value="AxLxC">Altura x Largura x Comprimento (AxLxC)</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
 
 
 

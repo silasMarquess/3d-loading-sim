@@ -141,9 +141,9 @@ export async function upsertClientsBatch(
             target: [clientes.codigoErp, clientes.empresaId],
             set: {
               nome: sql`excluded.nome`,
-              endereco: sql`excluded.endereco`,
-              lat: sql`excluded.lat`,
-              lng: sql`excluded.lng`,
+              endereco: sql`COALESCE(excluded.endereco, clientes.endereco)`,
+              lat: sql`COALESCE(excluded.lat, clientes.lat)`,
+              lng: sql`COALESCE(excluded.lng, clientes.lng)`,
             },
           })
           .returning({ xmax: sql<string>`xmax::text` });
@@ -153,7 +153,7 @@ export async function upsertClientsBatch(
       } else {
         // Tenta achar cliente pelo nome para evitar duplicidade
         const [existing] = await db
-          .select({ id: clientes.id })
+          .select({ id: clientes.id, endereco: clientes.endereco, lat: clientes.lat, lng: clientes.lng })
           .from(clientes)
           .where(and(eq(clientes.empresaId, empresaId), eq(clientes.nome, row.nome)))
           .limit(1);
@@ -163,9 +163,9 @@ export async function upsertClientsBatch(
           await db
             .update(clientes)
             .set({
-              endereco: row.endereco,
-              lat: row.lat?.toString(),
-              lng: row.lng?.toString(),
+              endereco: row.endereco || existing.endereco,
+              lat: row.lat?.toString() || existing.lat,
+              lng: row.lng?.toString() || existing.lng,
             })
             .where(eq(clientes.id, existing.id));
           updated++;

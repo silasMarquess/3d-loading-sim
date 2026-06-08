@@ -78,11 +78,20 @@ export async function syncClientes(conexaoId: string): Promise<SyncResult> {
       };
     });
 
-    const batchResult = await upsertClientsBatch(mappedRows);
-    
-    result.inserted = batchResult.inserted;
-    result.updated = batchResult.updated;
-    result.errors = batchResult.errors;
+    if (mappedRows.length > 0) {
+      const CHUNK_SIZE = 100;
+      for (let i = 0; i < mappedRows.length; i += CHUNK_SIZE) {
+        const chunk = mappedRows.slice(i, i + CHUNK_SIZE);
+        const batchResult = await upsertClientsBatch(chunk);
+        result.inserted += batchResult.inserted;
+        result.updated += batchResult.updated;
+        result.errors.push(...batchResult.errors);
+        
+        if (i + CHUNK_SIZE < mappedRows.length) {
+          await new Promise(res => setTimeout(res, 50));
+        }
+      }
+    }
 
     // Atualiza timestamp da última sincronização
     await db

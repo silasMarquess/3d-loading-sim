@@ -13,7 +13,7 @@ import {
 import {
   User, Plus, Eye, FileSpreadsheet, Search,
   X, SlidersHorizontal, MapPin, Globe,
-  Users, CheckCircle2, AlertCircle, Map,
+  Users, CheckCircle2, AlertCircle, Map, Loader2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -88,6 +88,8 @@ export default function ClientesPage() {
   const [currentPage, setCurrentPage] = React.useState(1);
   const [filtros, setFiltros] = React.useState<Filtros>(FILTROS_VAZIOS);
   const [showFiltrosAvancados, setShowFiltrosAvancados] = React.useState(false);
+  const [isGeocoding, setIsGeocoding] = React.useState(false);
+  const [geocodeMsg, setGeocodeMsg] = React.useState<string | null>(null);
   const itemsPerPage = 12;
 
   const { register, handleSubmit, reset, setValue, watch, formState: { errors } } =
@@ -181,6 +183,45 @@ export default function ClientesPage() {
             Importar via Planilha
           </Button>
 
+          <Button
+            variant="outline"
+            className="border-orange-300 text-orange-600 hover:bg-orange-50"
+            disabled={isGeocoding}
+            onClick={async () => {
+              setIsGeocoding(true);
+              setGeocodeMsg(null);
+              let totalResolvidos = 0;
+              let totalFalhas = 0;
+              let restantes = 1;
+              try {
+                do {
+                  const res = await fetch("/api/clientes/geocodificar", { method: "POST" });
+                  const data = await res.json();
+                  if (!data.ok) { setGeocodeMsg(`❌ Erro: ${data.error}`); break; }
+                  totalResolvidos += data.resolvidos;
+                  totalFalhas += data.falhas;
+                  restantes = data.restantes;
+                  setGeocodeMsg(`🌐 Processando... ${totalResolvidos} geocodificados, ${restantes} restantes`);
+                  if (data.lote === 0) break;
+                } while (restantes > 0);
+                
+                if (totalResolvidos === 0 && totalFalhas === 0) {
+                  setGeocodeMsg(`✅ Todos os clientes já foram geocodificados.`);
+                } else {
+                  setGeocodeMsg(`✅ Concluído: ${totalResolvidos} localizados, ${totalFalhas} não encontrados`);
+                }
+                loadClients();
+              } finally {
+                setIsGeocoding(false);
+              }
+            }}
+          >
+            {isGeocoding
+              ? <Loader2 className="size-4 mr-2 animate-spin" />
+              : <Globe className="size-4 mr-2" />}
+            {isGeocoding ? "Geocodificando..." : "Geocodificar Banco Completo"}
+          </Button>
+
           <Dialog open={open} onOpenChange={(v) => {
             setOpen(v);
             if (!v) { setEditingClient(null); reset({ nome: "", endereco: "", lat: undefined, lng: undefined }); }
@@ -250,6 +291,12 @@ export default function ClientesPage() {
           </Dialog>
         </div>
       </div>
+
+      {geocodeMsg && (
+        <div className={`text-sm px-4 py-2.5 rounded-xl font-medium ${geocodeMsg.startsWith('✅') ? 'bg-green-50 text-green-700 border border-green-200' : geocodeMsg.startsWith('❌') ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+          {geocodeMsg}
+        </div>
+      )}
 
       {/* ── Cards Totalizadores ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

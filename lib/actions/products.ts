@@ -56,30 +56,51 @@ export async function upsertProductsBatch(
         pesoKg: row.pesoKg.toString(),
       };
 
-      const setValues = {
-        descricao: sql`excluded.descricao`,
-        comprimentoUtil: sql`excluded.comprimento_util`,
-        larguraUtil: sql`excluded.largura_util`,
-        alturaUtil: sql`excluded.altura_util`,
-        pesoKg: sql`excluded.peso_kg`,
-      };
+      // Tenta achar o produto pelo SKU (se existir)
+      let existing;
+      if (row.sku) {
+        [existing] = await db
+          .select({ id: products.id })
+          .from(products)
+          .where(and(eq(products.empresaId, empresaId), eq(products.sku, row.sku)))
+          .limit(1);
+          
+        // Se não achou pelo SKU, tenta pela descrição para evitar violação do índice único de descrição
+        if (!existing) {
+          [existing] = await db
+            .select({ id: products.id })
+            .from(products)
+            .where(and(eq(products.empresaId, empresaId), eq(products.descricao, row.descricao)))
+            .limit(1);
+        }
+      } else {
+        // Sem SKU, busca apenas pela descrição
+        [existing] = await db
+          .select({ id: products.id })
+          .from(products)
+          .where(and(eq(products.empresaId, empresaId), eq(products.descricao, row.descricao)))
+          .limit(1);
+      }
 
-      // Retorna xmax: 0 = inserido novo, > 0 = linha existente atualizada (trick PostgreSQL)
-      const [result] = await db
-        .insert(products)
-        .values(valores)
-        .onConflictDoUpdate({
-          // Com SKU: deduplicação pelo SKU dentro da empresa
-          // Sem SKU: deduplicação pela descrição exata dentro da empresa
-          target: row.sku
-            ? [products.sku, products.empresaId]
-            : [products.descricao, products.empresaId],
-          set: setValues,
-        })
-        .returning({ xmax: sql<string>`xmax::text` });
-
-      if (result.xmax === "0") inserted++;
-      else updated++;
+      if (existing) {
+        // Atualiza
+        await db
+          .update(products)
+          .set({
+            sku: row.sku ?? null,
+            descricao: row.descricao,
+            comprimentoUtil: row.comprimentoUtil.toString(),
+            larguraUtil: row.larguraUtil.toString(),
+            alturaUtil: row.alturaUtil.toString(),
+            pesoKg: row.pesoKg.toString(),
+          })
+          .where(eq(products.id, existing.id));
+        updated++;
+      } else {
+        // Insere novo
+        await db.insert(products).values(valores);
+        inserted++;
+      }
     } catch (err) {
       errors.push({ row: i + 2, message: err instanceof Error ? err.message : "Erro desconhecido" });
     }

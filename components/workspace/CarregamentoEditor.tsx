@@ -10,7 +10,7 @@ import { getPedidos, resolverErroPedido } from "@/lib/actions/pedidos";
 import { getEmpresaPerfil } from "@/lib/actions/empresa";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, Trash, ArrowLeft, ArrowRight, Save, Box, ChevronDown, ChevronUp, Package, Loader2, CheckCircle2, AlertTriangle, Route as RouteIcon, User, HelpCircle, AlertCircle } from "lucide-react";
+import { Plus, Trash, ArrowLeft, ArrowRight, Save, Box, ChevronDown, ChevronUp, Package, Loader2, CheckCircle2, AlertTriangle, Route as RouteIcon, User, HelpCircle, AlertCircle, Eye } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -401,6 +401,8 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
   const [resClienteId, setResClienteId] = useState<string>("");
   const [resItens, setResItens] = useState<Record<string, string>>({});
   const [isResolving, setIsResolving] = useState(false);
+  const [isReprocessing, setIsReprocessing] = useState(false);
+  const [reprocessMsg, setReprocessMsg] = useState<string | null>(null);
 
   // ─── CARGA INICIAL DOS DADOS ──────────────────────────────────────────────
 
@@ -1033,6 +1035,33 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
               </div>
               
               <div className="flex gap-2 pt-1">
+                {counts.incompletos > 0 && (
+                  <Button
+                    variant="outline"
+                    className="flex-1 text-[11px] h-8 font-semibold border-rose-300 text-rose-600 hover:bg-rose-50"
+                    disabled={isReprocessing}
+                    onClick={async () => {
+                      setIsReprocessing(true);
+                      setReprocessMsg(null);
+                      try {
+                        const res = await fetch("/api/pedidos/reprocessar", { method: "POST" });
+                        const data = await res.json();
+                        if (data.ok) {
+                          setReprocessMsg(`✅ ${data.pedidosResolvidos} resolvidos, ${data.pedidosParciais} parciais, ${data.pedidosSemMelhora} sem melhora`);
+                          const peds = await getPedidos(initialCarregamentoId);
+                          setOrdersList(peds);
+                        } else {
+                          setReprocessMsg(`❌ Erro: ${data.error}`);
+                        }
+                      } finally {
+                        setIsReprocessing(false);
+                      }
+                    }}
+                  >
+                    {isReprocessing ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <AlertCircle className="w-3.5 h-3.5 mr-1" />}
+                    {isReprocessing ? "Reprocessando..." : `Resolver Erros (${counts.incompletos})`}
+                  </Button>
+                )}
                 <Button 
                   className="flex-1 text-white hover:opacity-90 text-[11px] h-8 font-semibold"
                   style={{ backgroundColor: '#18181b', color: 'white' }}
@@ -1050,6 +1079,12 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                   {initialCarregamentoId ? `Atualizar Carregamento (${selectedIds.size})` : `Cubagem 3D (${selectedIds.size})`}
                 </Button>
               </div>
+
+              {reprocessMsg && (
+                <div className={`text-[11px] px-3 py-2 rounded-lg font-medium mt-1 ${reprocessMsg.startsWith('✅') ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+                  {reprocessMsg}
+                </div>
+              )}
 
               {selectedIds.size > 0 && (
                 <div className="space-y-2 pt-3 border-t">
@@ -1224,13 +1259,22 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                       </div>
 
                       {/* Ação */}
-                      {!isReady && (
-                        <div className="shrink-0">
+                      <div className="shrink-0 flex items-center gap-2">
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          className="h-7 w-7 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100" 
+                          onClick={(e) => { e.stopPropagation(); window.open(`/pedidos/${pedido.id}`, '_blank'); }}
+                          title="Ver Detalhes do Pedido"
+                        >
+                          <Eye className="size-4" />
+                        </Button>
+                        {!isReady && (
                           <span className="text-[10px] text-red-600 font-semibold flex items-center gap-1">
                             <HelpCircle className="size-3" /> Resolver
                           </span>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   );
                 })}

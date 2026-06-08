@@ -6,6 +6,8 @@
 export interface MapeamentoConexao {
   entidade?: "pedidos" | "clientes" | "produtos"; // Qual entidade esta conexão importa (default: pedidos)
   queryLivre?: string; // Query SQL customizada (se preenchida, ignora a montagem dinâmica para pedidos; obrigatória para clientes/produtos)
+  extrairDimensoesDescricao?: boolean; // Se deve tentar parsear as dimensões da descrição do produto
+  ordemDimensoes?: "CxLxA" | "LxCxA" | "AxLxC"; // Formato das dimensões na descrição
   pedidos?: {
     tabela: string;
     colunas: {

@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "../db";
-import { pedidos, clientes, pedidoItens } from "../db/schema";
+import { pedidos, clientes, pedidoItens, products } from "../db/schema";
 import { getSession } from "../auth/session";
 import { eq, desc, and, or, sql, inArray } from "drizzle-orm";
 
@@ -186,3 +186,59 @@ export async function getPedidosDetails(pedidoIds: string[]) {
   }
 }
 
+export async function getPedidoCompleto(pedidoId: string) {
+  const session = await getSession();
+  const empresaId = session?.empresaId;
+  if (!empresaId || !pedidoId) return null;
+
+  try {
+    const [pedido] = await db
+      .select({
+        id: pedidos.id,
+        erpId: pedidos.erpId,
+        status: pedidos.status,
+        dataEmissao: pedidos.dataEmissao,
+        clienteNome: pedidos.clienteNome,
+        clienteErpId: pedidos.clienteErpId,
+        cliente: {
+          id: clientes.id,
+          nome: clientes.nome,
+          codigoErp: clientes.codigoErp,
+          lat: clientes.lat,
+          lng: clientes.lng,
+          cidadeId: clientes.cidadeId,
+        },
+      })
+      .from(pedidos)
+      .leftJoin(clientes, eq(pedidos.clienteId, clientes.id))
+      .where(and(eq(pedidos.empresaId, empresaId), eq(pedidos.id, pedidoId)))
+      .limit(1);
+
+    if (!pedido) return null;
+
+    const itens = await db
+      .select({
+        id: pedidoItens.id,
+        quantidade: pedidoItens.quantidade,
+        produtoErpDescricao: pedidoItens.produtoErpDescricao,
+        produtoErpCodigo: pedidoItens.produtoErpCodigo,
+        produto: {
+          id: products.id,
+          sku: products.sku,
+          descricao: products.descricao,
+          comprimentoUtil: products.comprimentoUtil,
+          larguraUtil: products.larguraUtil,
+          alturaUtil: products.alturaUtil,
+          pesoKg: products.pesoKg,
+        },
+      })
+      .from(pedidoItens)
+      .leftJoin(products, eq(pedidoItens.produtoId, products.id))
+      .where(eq(pedidoItens.pedidoId, pedidoId));
+
+    return { ...pedido, itens };
+  } catch (err) {
+    console.error("Erro ao buscar pedido completo:", err);
+    return null;
+  }
+}

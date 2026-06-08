@@ -268,3 +268,73 @@ export async function cancelCarregamento(id: string) {
   }
 }
 
+export async function iniciarRota(id: string) {
+  try {
+    const session = await getSession();
+    const empresaId = session?.empresaId;
+    
+    if (!empresaId) throw new Error("Não autenticado");
+
+    await db
+      .update(carregamentos)
+      .set({ status: "em_rota", dataSaida: new Date(), updatedAt: new Date() })
+      .where(and(eq(carregamentos.id, id), eq(carregamentos.empresaId, empresaId)));
+
+    return { success: true };
+  } catch (error) {
+    console.error("Error starting route:", error);
+    return { success: false, error: "Falha ao iniciar a rota" };
+  }
+}
+
+export async function concluirParada(id: string, stopIndex: number) {
+  try {
+    const session = await getSession();
+    const empresaId = session?.empresaId;
+    
+    if (!empresaId) throw new Error("Não autenticado");
+
+    const [carregamento] = await db
+      .select({ rotaJson: carregamentos.rotaJson })
+      .from(carregamentos)
+      .where(and(eq(carregamentos.id, id), eq(carregamentos.empresaId, empresaId)))
+      .limit(1);
+
+    if (!carregamento || !carregamento.rotaJson) {
+      throw new Error("Carregamento ou rota não encontrada");
+    }
+
+    const rotaJson = carregamento.rotaJson as any;
+    if (rotaJson.stops && rotaJson.stops[stopIndex]) {
+      rotaJson.stops[stopIndex].status = "concluido";
+    }
+
+    // Verifica se todas as paradas de clientes (excluindo depot) estão concluidas
+    const pendingStops = rotaJson.stops?.filter((s: any) => s.id !== "depot" && s.status !== "concluido");
+    const isAllCompleted = pendingStops?.length === 0;
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(carregamentos)
+        .set({ 
+          rotaJson,
+          status: isAllCompleted ? "concluido" : "em_rota",
+          updatedAt: new Date()
+        })
+        .where(and(eq(carregamentos.id, id), eq(carregamentos.empresaId, empresaId)));
+
+      if (isAllCompleted) {
+        await tx
+          .update(pedidos)
+          .set({ status: "concluido", atualizadoEm: new Date() })
+          .where(and(eq(pedidos.carregamentoId, id), eq(pedidos.empresaId, empresaId)));
+      }
+    });
+
+    return { success: true, isAllCompleted };
+  } catch (error) {
+    console.error("Error concluding stop:", error);
+    return { success: false, error: "Falha ao concluir parada" };
+  }
+}
+

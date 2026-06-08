@@ -109,31 +109,18 @@ export async function syncPedidos(conexaoId: string): Promise<SyncResult> {
 
       // 4a. Tenta match do cliente
       let clienteId: string | null = null;
-      if (header.clienteErpId) {
-        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(header.clienteErpId));
-        const [clienteMatch] = await db
-          .select({ id: clientes.id })
-          .from(clientes)
-          .where(
-            and(
-              eq(clientes.empresaId, conexao.empresaId!),
-              isUuid
-                ? or(
-                    eq(clientes.codigoErp, String(header.clienteErpId)),
-                    eq(clientes.id, String(header.clienteErpId))
-                  )
-                : eq(clientes.codigoErp, String(header.clienteErpId))
-            )
-          )
-          .limit(1);
+      if (header.clienteErpId || header.clienteNome) {
+        clienteId = await findCliente(
+          conexao.empresaId!,
+          header.clienteErpId ? String(header.clienteErpId) : null,
+          header.clienteNome ? String(header.clienteNome) : null
+        );
 
-        if (clienteMatch) {
-          clienteId = clienteMatch.id;
-        } else {
+        if (!clienteId) {
           result.erros.push({
             tipo: "cliente_sem_match",
             erpId,
-            detalhe: `Cliente ERP "${header.clienteErpId}" não encontrado no catálogo`,
+            detalhe: `Cliente ERP "${header.clienteErpId || header.clienteNome}" não encontrado no catálogo`,
           });
         }
       }
@@ -318,16 +305,164 @@ async function findProduto(
     if (bysku) return bysku.id;
   }
 
-  // Tenta match por descrição exata (case-insensitive)
+  // Tenta match por descrição (case-insensitive, trim de espaços extras do ERP)
   if (descricao) {
-    const { sql, ilike } = await import("drizzle-orm");
+    const { ilike } = await import("drizzle-orm");
+    const descricaoTrimmed = descricao.trim();
     const [byDesc] = await db
       .select({ id: products.id })
       .from(products)
-      .where(and(eq(products.empresaId, empresaId), ilike(products.descricao, descricao)))
+      .where(and(eq(products.empresaId, empresaId), ilike(products.descricao, descricaoTrimmed)))
       .limit(1);
     if (byDesc) return byDesc.id;
   }
 
   return null;
+}
+
+async function findCliente(
+  empresaId: string,
+  codigoErp: string | null,
+  nome: string | null
+): Promise<string | null> {
+  // Tenta match por código ERP ou ID
+  if (codigoErp) {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(codigoErp);
+    const [byCode] = await db
+      .select({ id: clientes.id })
+      .from(clientes)
+      .where(
+        and(
+          eq(clientes.empresaId, empresaId),
+          isUuid
+            ? or(eq(clientes.codigoErp, codigoErp), eq(clientes.id, codigoErp))
+            : eq(clientes.codigoErp, codigoErp)
+        )
+      )
+      .limit(1);
+    if (byCode) return byCode.id;
+  }
+
+  // Fallback: Tenta match por nome (case-insensitive, trim de espaços extras)
+  if (nome) {
+    const { ilike } = await import("drizzle-orm");
+    const nomeTrimmed = nome.trim();
+    const [byName] = await db
+      .select({ id: clientes.id })
+      .from(clientes)
+      .where(and(eq(clientes.empresaId, empresaId), ilike(clientes.nome, nomeTrimmed)))
+      .limit(1);
+    if (byName) return byName.id;
+  }
+
+  return null;
+}
+
+// ─── Re-processamento de Pedidos com Erro ────────────────────────────────────
+
+export interface ReprocessResult {
+  pedidosAnalisados: number;
+  pedidosResolvidos: number;   // Foram de com_erros para pronto
+  pedidosParciais: number;     // Resolveram parte dos erros mas ainda têm pendências
+  pedidosSemMelhora: number;   // Continua sem encontrar cliente/produto
+}
+
+/**
+ * Varre todos os pedidos com status "com_erros" de uma empresa e
+ * tenta re-linkar clientes e produtos usando o catálogo atual.
+ */
+export async function reprocessPedidosComErro(empresaId: string): Promise<ReprocessResult> {
+  const result: ReprocessResult = {
+    pedidosAnalisados: 0,
+    pedidosResolvidos: 0,
+    pedidosParciais: 0,
+    pedidosSemMelhora: 0,
+  };
+
+  // Busca todos os pedidos com erros desta empresa
+  const pedidosComErro = await db
+    .select()
+    .from(pedidos)
+    .where(and(
+      eq(pedidos.empresaId, empresaId),
+      eq(pedidos.status, "com_erros")
+    ));
+
+  result.pedidosAnalisados = pedidosComErro.length;
+
+  for (const pedido of pedidosComErro) {
+    const novosErros: SyncErro[] = [];
+    let clienteId = pedido.clienteId;
+
+    // 1. Tenta resolver cliente se ainda não está linkado
+    if (!clienteId && (pedido.clienteErpId || pedido.clienteNome)) {
+      clienteId = await findCliente(
+        empresaId,
+        pedido.clienteErpId,
+        pedido.clienteNome
+      );
+
+      if (!clienteId) {
+        novosErros.push({
+          tipo: "cliente_sem_match",
+          erpId: pedido.erpId,
+          detalhe: `Cliente ERP "${pedido.clienteErpId || pedido.clienteNome}" não encontrado no catálogo`,
+        });
+      }
+    }
+
+    // 2. Re-processa itens sem produto linkado
+    const itensDoPedido = await db
+      .select()
+      .from(pedidoItens)
+      .where(eq(pedidoItens.pedidoId, pedido.id));
+
+    let todosItensResolvidos = itensDoPedido.length > 0;
+
+    for (const item of itensDoPedido) {
+      if (item.produtoId) continue; // Já estava resolvido
+
+      const produtoId = await findProduto(
+        empresaId,
+        item.produtoErpCodigo,
+        item.produtoErpDescricao
+      );
+
+      if (produtoId) {
+        await db
+          .update(pedidoItens)
+          .set({ produtoId })
+          .where(eq(pedidoItens.id, item.id));
+      } else {
+        todosItensResolvidos = false;
+        novosErros.push({
+          tipo: "produto_sem_match",
+          erpId: pedido.erpId,
+          detalhe: `Produto "${item.produtoErpDescricao ?? item.produtoErpCodigo}" não encontrado no catálogo`,
+        });
+      }
+    }
+
+    // 3. Atualiza status do pedido
+    const tudo = clienteId && todosItensResolvidos;
+    const nada = !clienteId && !todosItensResolvidos && novosErros.length >= (pedido.errosJson as SyncErro[] ?? []).length;
+
+    const novoStatus = tudo ? "pronto" : "com_erros";
+
+    await db
+      .update(pedidos)
+      .set({
+        clienteId,
+        status: novoStatus,
+        errosJson: novosErros.length > 0 ? novosErros : null,
+        atualizadoEm: new Date(),
+      })
+      .where(eq(pedidos.id, pedido.id));
+
+    if (tudo) result.pedidosResolvidos++;
+    else if (!nada) result.pedidosParciais++;
+    else result.pedidosSemMelhora++;
+  }
+
+  return result;
 }

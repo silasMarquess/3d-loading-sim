@@ -66,11 +66,43 @@ export async function syncProdutos(conexaoId: string): Promise<SyncResult> {
     const rowErrors: { row: number; message: string }[] = [];
     const rowsValidas: { descricao: string; sku?: string; comprimentoUtil: number; larguraUtil: number; alturaUtil: number; pesoKg: number }[] = [];
 
+    const extrairDimensoes = mapeamento.extrairDimensoesDescricao === true;
+    const ordem = mapeamento.ordemDimensoes || "CxLxA";
+    const regexDimensoes = /(\d+(?:[.,]\d+)?)\s*(?:x|X|\*)\s*(\d+(?:[.,]\d+)?)\s*(?:x|X|\*)\s*(\d+(?:[.,]\d+)?)/;
+
     rows.forEach((r, i) => {
-      const comp  = parseFloat(String(r.comprimentoUtil ?? "0").replace(",", "."));
-      const larg  = parseFloat(String(r.larguraUtil    ?? "0").replace(",", "."));
-      const alt   = parseFloat(String(r.alturaUtil     ?? "0").replace(",", "."));
+      let comp  = parseFloat(String(r.comprimentoUtil ?? "0").replace(",", "."));
+      let larg  = parseFloat(String(r.larguraUtil    ?? "0").replace(",", "."));
+      let alt   = parseFloat(String(r.alturaUtil     ?? "0").replace(",", "."));
       const peso  = parseFloat(String(r.pesoKg         ?? "0").replace(",", "."));
+      const descricaoOriginal = String(r.descricao || "");
+
+      // Extração de dimensões via regex na descrição se configurado
+      if (extrairDimensoes && descricaoOriginal) {
+        const match = descricaoOriginal.match(regexDimensoes);
+        if (match) {
+          const v1 = parseFloat(match[1].replace(",", "."));
+          const v2 = parseFloat(match[2].replace(",", "."));
+          const v3 = parseFloat(match[3].replace(",", "."));
+          
+          if (!isNaN(v1) && !isNaN(v2) && !isNaN(v3)) {
+            // Apenas sobrescreve se a query não retornou os dados validos ou se preferirmos usar o regex (aqui usa se a dimensão atual for <= 0 ou simplesmente assumir da string)
+            if (ordem === "CxLxA") {
+              if (comp <= 0) comp = v1;
+              if (larg <= 0) larg = v2;
+              if (alt <= 0) alt = v3;
+            } else if (ordem === "LxCxA") {
+              if (larg <= 0) larg = v1;
+              if (comp <= 0) comp = v2;
+              if (alt <= 0) alt = v3;
+            } else if (ordem === "AxLxC") {
+              if (alt <= 0) alt = v1;
+              if (larg <= 0) larg = v2;
+              if (comp <= 0) comp = v3;
+            }
+          }
+        }
+      }
 
       if (comp <= 0 || larg <= 0 || alt <= 0 || peso <= 0 || !r.descricao) {
         rowErrors.push({
@@ -79,7 +111,7 @@ export async function syncProdutos(conexaoId: string): Promise<SyncResult> {
         });
       } else {
         rowsValidas.push({
-          descricao: String(r.descricao),
+          descricao: descricaoOriginal,
           sku: r.sku ? String(r.sku) : undefined,
           comprimentoUtil: comp,
           larguraUtil: larg,
@@ -90,10 +122,21 @@ export async function syncProdutos(conexaoId: string): Promise<SyncResult> {
     });
 
     if (rowsValidas.length > 0) {
-      const batchResult = await upsertProductsBatch(rowsValidas);
-      result.inserted = batchResult.inserted;
-      result.updated = batchResult.updated;
-      result.errors = [...rowErrors, ...batchResult.errors];
+      // Processa em chunks para não travar o banco / event loop
+      const CHUNK_SIZE = 100;
+      for (let i = 0; i < rowsValidas.length; i += CHUNK_SIZE) {
+        const chunk = rowsValidas.slice(i, i + CHUNK_SIZE);
+        const batchResult = await upsertProductsBatch(chunk);
+        result.inserted += batchResult.inserted;
+        result.updated += batchResult.updated;
+        result.errors.push(...batchResult.errors);
+        
+        // Yield the event loop to prevent blocking if there are many chunks
+        if (i + CHUNK_SIZE < rowsValidas.length) {
+          await new Promise(res => setTimeout(res, 50));
+        }
+      }
+      result.errors = [...rowErrors, ...result.errors];
     } else {
       result.errors = rowErrors;
     }
