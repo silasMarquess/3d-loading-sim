@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useForm } from "react-hook-form"
+import { useForm, useFieldArray } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import * as z from "zod"
 import type { SubmitHandler } from "react-hook-form"
@@ -14,20 +14,39 @@ import {
 import {
   Box, Plus, Pencil, Trash, FileSpreadsheet,
   Search, X, SlidersHorizontal, Package,
-  Tag, Scale, Ruler,
+  Tag, Scale, Ruler, Files
 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
-import { getProducts } from "@/lib/actions/products"
+import { getProducts, saveProduct, deleteProduct } from "@/lib/actions/products"
 
 // ─── Schema ────────────────────────────────────────────────────────────────────
 const productSchema = z.object({
   sku: z.string().optional(),
   descricao: z.string().min(1, "Descrição é obrigatória"),
-  comprimentoUtil: z.coerce.number().positive("Deve ser maior que zero"),
-  larguraUtil: z.coerce.number().positive("Deve ser maior que zero"),
-  alturaUtil: z.coerce.number().positive("Deve ser maior que zero"),
-  pesoKg: z.coerce.number().positive("Deve ser maior que zero"),
+  comprimentoUtil: z.coerce.number().optional().default(0),
+  larguraUtil: z.coerce.number().optional().default(0),
+  alturaUtil: z.coerce.number().optional().default(0),
+  pesoKg: z.coerce.number().optional().default(0),
+  isKit: z.boolean().default(false),
+  kitVolumesJson: z.array(z.object({
+    descricao: z.string().min(1, "Obrigatório"),
+    comprimentoUtil: z.coerce.number().positive("Obrigatório"),
+    larguraUtil: z.coerce.number().positive("Obrigatório"),
+    alturaUtil: z.coerce.number().positive("Obrigatório"),
+    pesoKg: z.coerce.number().positive("Obrigatório"),
+  })).optional(),
+}).superRefine((data, ctx) => {
+  if (!data.isKit) {
+    if (!data.comprimentoUtil) ctx.addIssue({ code: "custom", path: ["comprimentoUtil"], message: "Obrigatório" });
+    if (!data.larguraUtil) ctx.addIssue({ code: "custom", path: ["larguraUtil"], message: "Obrigatório" });
+    if (!data.alturaUtil) ctx.addIssue({ code: "custom", path: ["alturaUtil"], message: "Obrigatório" });
+    if (!data.pesoKg) ctx.addIssue({ code: "custom", path: ["pesoKg"], message: "Obrigatório" });
+  } else {
+    if (!data.kitVolumesJson || data.kitVolumesJson.length === 0) {
+      ctx.addIssue({ code: "custom", path: ["kitVolumesJson"], message: "Adicione pelo menos um volume" });
+    }
+  }
 })
 type ProductFormData = z.infer<typeof productSchema>
 
@@ -40,6 +59,8 @@ interface Product {
   larguraUtil: string | number
   alturaUtil: string | number
   pesoKg: string | number
+  isKit?: boolean
+  kitVolumesJson?: any
 }
 
 interface Filtros {
@@ -167,20 +188,49 @@ export default function ProdutosPage() {
   const hasFilters = chips.length > 0
 
   // ─── Form ─────────────────────────────────────────────────────────────────────
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<ProductFormData>({
+  const { register, handleSubmit, reset, watch, control, formState: { errors } } = useForm<ProductFormData>({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: zodResolver(productSchema) as any,
   })
 
-  const onSubmit: SubmitHandler<ProductFormData> = (data) => {
-    if (editingProduct) {
-      setProducts((prev) => prev.map((p) => p.id === editingProduct.id ? { ...p, ...data } : p))
-    } else {
-      setProducts((prev) => [...prev, { id: String(Date.now()), ...data }])
+  const [isSaving, setIsSaving] = React.useState(false)
+
+  const isKit = watch("isKit");
+  const { fields, append, remove } = useFieldArray({
+    control,
+    name: "kitVolumesJson",
+  });
+
+  const onSubmit: SubmitHandler<ProductFormData> = async (data) => {
+    setIsSaving(true)
+    try {
+      const saved = await saveProduct({ ...data, id: editingProduct?.id })
+      if (editingProduct) {
+        setProducts((prev) => prev.map((p) => p.id === saved.id ? (saved as unknown as Product) : p))
+      } else {
+        setProducts((prev) => [...prev, (saved as unknown as Product)])
+      }
+      setOpen(false)
+      setEditingProduct(null)
+      reset()
+    } catch (error) {
+      console.error("Erro ao salvar:", error)
+      alert("Erro ao salvar produto no banco de dados.")
+    } finally {
+      setIsSaving(false)
     }
-    setOpen(false)
-    setEditingProduct(null)
-    reset()
+  }
+
+  const handleDelete = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (!confirm("Tem certeza que deseja excluir este produto?")) return
+    try {
+      await deleteProduct(id)
+      setProducts((prev) => prev.filter(p => p.id !== id))
+    } catch (error) {
+      console.error("Erro ao excluir:", error)
+      alert("Erro ao excluir produto.")
+    }
   }
 
   return (
@@ -206,7 +256,7 @@ export default function ProdutosPage() {
             <DialogTrigger render={<Button className="bg-orange-600 hover:bg-orange-700 text-white" />}>
               <Plus className="size-4 mr-2" /> Novo Produto
             </DialogTrigger>
-            <DialogContent className="sm:max-w-[500px]">
+            <DialogContent className="sm:max-w-[700px] w-[95vw] max-h-[90vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle>{editingProduct ? "Editar Produto" : "Cadastrar Novo Produto"}</DialogTitle>
                 <DialogDescription>
@@ -223,26 +273,78 @@ export default function ProdutosPage() {
                   <Input {...register("descricao")} placeholder="Ex: Colchão Casal D33" />
                   {errors.descricao && <p className="text-sm text-destructive mt-1">{errors.descricao.message}</p>}
                 </div>
-                <div className="grid grid-cols-3 gap-4">
-                  {(["comprimentoUtil", "larguraUtil", "alturaUtil"] as const).map((campo, i) => (
-                    <div key={campo}>
-                      <label className="block text-sm font-medium mb-1">
-                        {["Comp. (cm)", "Largura (cm)", "Altura (cm)"][i]}
-                      </label>
-                      <Input type="number" {...register(campo)} placeholder={["188", "138", "30"][i]} />
-                      {errors[campo] && <p className="text-sm text-destructive mt-1">{errors[campo]?.message}</p>}
-                    </div>
-                  ))}
-                </div>
+                
                 <div>
-                  <label className="block text-sm font-medium mb-1">Peso (kg)</label>
-                  <Input type="number" step="0.1" {...register("pesoKg")} placeholder="Ex: 25.5" />
-                  {errors.pesoKg && <p className="text-sm text-destructive mt-1">{errors.pesoKg.message}</p>}
+                  <label className="flex items-center gap-2 text-sm font-medium mb-3 cursor-pointer">
+                    <input type="checkbox" className="w-4 h-4 rounded border-zinc-300 text-orange-600 focus:ring-orange-600" {...register("isKit")} />
+                    Este produto possui múltiplos volumes (Kit / Conjunto)
+                  </label>
                 </div>
+
+                {!isKit ? (
+                  <>
+                    <div className="grid grid-cols-3 gap-4">
+                      {(["comprimentoUtil", "larguraUtil", "alturaUtil"] as const).map((campo, i) => (
+                        <div key={campo}>
+                          <label className="block text-sm font-medium mb-1">
+                            {["Comp. (cm)", "Largura (cm)", "Altura (cm)"][i]}
+                          </label>
+                          <Input type="number" {...register(campo)} placeholder={["188", "138", "30"][i]} />
+                          {errors[campo] && <p className="text-sm text-destructive mt-1">{errors[campo]?.message}</p>}
+                        </div>
+                      ))}
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium mb-1">Peso (kg)</label>
+                      <Input type="number" step="0.1" {...register("pesoKg")} placeholder="Ex: 25.5" />
+                      {errors.pesoKg && <p className="text-sm text-destructive mt-1">{errors.pesoKg?.message}</p>}
+                    </div>
+                  </>
+                ) : (
+                  <div className="space-y-4 border rounded-lg p-4 bg-zinc-50">
+                    <div className="flex justify-between items-center">
+                      <h4 className="font-semibold text-zinc-800">Volumes do Kit</h4>
+                      <Button type="button" variant="outline" size="sm" onClick={() => append({ descricao: "", comprimentoUtil: 0, larguraUtil: 0, alturaUtil: 0, pesoKg: 0 })}>
+                        <Plus className="size-4 mr-1" /> Adicionar Volume
+                      </Button>
+                    </div>
+                    {errors.kitVolumesJson?.message && <p className="text-sm text-destructive">{errors.kitVolumesJson.message as string}</p>}
+                    {fields.map((field, index) => (
+                      <div key={field.id} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-white p-3 border rounded shadow-sm relative">
+                        <div className="md:col-span-12 mb-1">
+                          <label className="block text-xs font-medium mb-1">Descrição</label>
+                          <Input {...register(`kitVolumesJson.${index}.descricao`)} placeholder="Ex: Base" />
+                        </div>
+                        <div className="md:col-span-3">
+                          <label className="block text-xs font-medium mb-1">Comp. (cm)</label>
+                          <Input type="number" {...register(`kitVolumesJson.${index}.comprimentoUtil`)} placeholder="0" />
+                        </div>
+                        <div className="md:col-span-3">
+                          <label className="block text-xs font-medium mb-1">Larg. (cm)</label>
+                          <Input type="number" {...register(`kitVolumesJson.${index}.larguraUtil`)} placeholder="0" />
+                        </div>
+                        <div className="md:col-span-3">
+                          <label className="block text-xs font-medium mb-1">Alt. (cm)</label>
+                          <Input type="number" {...register(`kitVolumesJson.${index}.alturaUtil`)} placeholder="0" />
+                        </div>
+                        <div className="md:col-span-2">
+                          <label className="block text-xs font-medium mb-1">Peso (kg)</label>
+                          <Input type="number" step="0.1" {...register(`kitVolumesJson.${index}.pesoKg`)} placeholder="0" />
+                        </div>
+                        <div className="md:col-span-1 flex justify-center pb-1">
+                          <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10" onClick={() => remove(index)}>
+                            <Trash className="size-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 <div className="flex justify-end gap-2 pt-2">
                   <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
-                  <Button type="submit" className="bg-orange-600 hover:bg-orange-700 text-white">
-                    {editingProduct ? "Salvar Alterações" : "Salvar Produto"}
+                  <Button type="submit" disabled={isSaving} className="bg-orange-600 hover:bg-orange-700 text-white">
+                    {isSaving ? "Salvando..." : (editingProduct ? "Salvar Alterações" : "Salvar Produto")}
                   </Button>
                 </div>
               </form>
@@ -418,36 +520,77 @@ export default function ProdutosPage() {
               </div>
 
               {/* Dimensões */}
-              <div className="mt-4 grid grid-cols-3 gap-1 text-center text-xs border-t border-zinc-100 dark:border-zinc-800 pt-3">
-                {[
-                  { label: "Comp.", value: product.comprimentoUtil },
-                  { label: "Largura", value: product.larguraUtil },
-                  { label: "Altura", value: product.alturaUtil },
-                ].map(({ label, value }) => (
-                  <div key={label}>
-                    <div className="text-zinc-400">{label}</div>
-                    <div className="font-semibold text-zinc-700 dark:text-zinc-300">{n(value)} cm</div>
-                  </div>
-                ))}
-              </div>
+              {product.isKit ? (
+                <div className="mt-4 text-center text-xs border-t border-zinc-100 dark:border-zinc-800 pt-3 flex flex-col gap-1 items-center">
+                  <span className="inline-block text-orange-600 font-semibold bg-orange-100 dark:bg-orange-900/30 px-2 py-0.5 rounded-full mb-1">
+                    Kit ({Array.isArray(product.kitVolumesJson) ? product.kitVolumesJson.length : 0} volumes)
+                  </span>
+                  {Array.isArray(product.kitVolumesJson) && product.kitVolumesJson.slice(0, 2).map((v: any, i: number) => (
+                    <div key={i} className="text-zinc-500 dark:text-zinc-400 truncate w-full px-2" title={v.descricao}>
+                      {v.descricao}: {n(v.comprimentoUtil)}x{n(v.larguraUtil)}x{n(v.alturaUtil)} cm
+                    </div>
+                  ))}
+                  {Array.isArray(product.kitVolumesJson) && product.kitVolumesJson.length > 2 && (
+                    <div className="text-zinc-400 italic">+{product.kitVolumesJson.length - 2} volume(s)</div>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-4 grid grid-cols-3 gap-1 text-center text-xs border-t border-zinc-100 dark:border-zinc-800 pt-3">
+                  {[
+                    { label: "Comp.", value: product.comprimentoUtil },
+                    { label: "Largura", value: product.larguraUtil },
+                    { label: "Altura", value: product.alturaUtil },
+                  ].map(({ label, value }) => (
+                    <div key={label}>
+                      <div className="text-zinc-400">{label}</div>
+                      <div className="font-semibold text-zinc-700 dark:text-zinc-300">{n(value)} cm</div>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* Peso */}
               <div className="mt-2 flex items-center justify-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
                 <Scale className="size-3" />
                 <span>{n(product.pesoKg)} kg</span>
                 <span className="mx-1 text-zinc-300">·</span>
-                <span>{((n(product.comprimentoUtil) * n(product.larguraUtil) * n(product.alturaUtil)) / 1_000_000).toFixed(3)} m³</span>
+                <span>{product.isKit ? (Array.isArray(product.kitVolumesJson) ? product.kitVolumesJson.reduce((acc, v) => acc + ((n(v.comprimentoUtil) * n(v.larguraUtil) * n(v.alturaUtil)) / 1_000_000), 0) : 0).toFixed(3) : ((n(product.comprimentoUtil) * n(product.larguraUtil) * n(product.alturaUtil)) / 1_000_000).toFixed(3)} m³</span>
               </div>
 
               {/* Ações hover */}
-              <div className="absolute top-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="absolute top-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity bg-white/80 dark:bg-zinc-900/80 backdrop-blur-sm rounded-lg p-0.5 shadow-sm border border-zinc-200 dark:border-zinc-800">
                 <Button
-                  variant="ghost" size="icon-sm" className="h-7 w-7"
-                  onClick={() => { setEditingProduct(product); setOpen(true); reset({ ...product, comprimentoUtil: n(product.comprimentoUtil), larguraUtil: n(product.larguraUtil), alturaUtil: n(product.alturaUtil), pesoKg: n(product.pesoKg), sku: product.sku ?? "" }) }}
+                  variant="ghost" size="icon-sm" className="h-7 w-7 text-blue-500 hover:text-blue-600 hover:bg-blue-50" title="Duplicar"
+                  onClick={(e) => { 
+                    e.stopPropagation();
+                    setEditingProduct(null); // Force as New Product
+                    setOpen(true); 
+                    reset({ 
+                      descricao: product.descricao + " (Cópia)",
+                      comprimentoUtil: product.isKit ? 0 : n(product.comprimentoUtil), 
+                      larguraUtil: product.isKit ? 0 : n(product.larguraUtil), 
+                      alturaUtil: product.isKit ? 0 : n(product.alturaUtil), 
+                      pesoKg: product.isKit ? 0 : n(product.pesoKg), 
+                      isKit: product.isKit || false,
+                      kitVolumesJson: product.kitVolumesJson || [],
+                      sku: "" 
+                    }); 
+                  }}
+                >
+                  <Files className="size-3.5" />
+                </Button>
+                <Button
+                  variant="ghost" size="icon-sm" className="h-7 w-7" title="Editar"
+                  onClick={(e) => { 
+                    e.stopPropagation();
+                    setEditingProduct(product); 
+                    setOpen(true); 
+                    reset({ ...product, comprimentoUtil: product.isKit ? 0 : n(product.comprimentoUtil), larguraUtil: product.isKit ? 0 : n(product.larguraUtil), alturaUtil: product.isKit ? 0 : n(product.alturaUtil), pesoKg: product.isKit ? 0 : n(product.pesoKg), isKit: product.isKit || false, kitVolumesJson: product.kitVolumesJson || [], sku: product.sku ?? "" });
+                  }}
                 >
                   <Pencil className="size-3.5 text-zinc-500" />
                 </Button>
-                <Button variant="ghost" size="icon-sm" className="h-7 w-7">
+                <Button variant="ghost" size="icon-sm" className="h-7 w-7" title="Excluir" onClick={(e) => handleDelete(product.id, e)}>
                   <Trash className="size-3.5 text-red-400" />
                 </Button>
               </div>

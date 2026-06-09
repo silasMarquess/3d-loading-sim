@@ -108,3 +108,35 @@ export async function upsertProductsBatch(
 
   return { inserted, updated, errors };
 }
+
+export async function saveProduct(data: Omit<ProductImportRow, "sku"> & { sku?: string | null, id?: string, isKit?: boolean, kitVolumesJson?: any }) {
+  const empresaId = await getEmpresaId();
+  const valores = {
+    empresaId,
+    sku: data.sku || null,
+    descricao: data.descricao,
+    comprimentoUtil: data.comprimentoUtil.toString(),
+    larguraUtil: data.larguraUtil.toString(),
+    alturaUtil: data.alturaUtil.toString(),
+    pesoKg: data.pesoKg.toString(),
+    isKit: data.isKit || false,
+    kitVolumesJson: data.kitVolumesJson || null,
+  };
+
+  if (data.id && data.id.length > 20) { // Check if it's a UUID and not a temp Date.now() string
+    const [existing] = await db.select().from(products).where(and(eq(products.id, data.id), eq(products.empresaId, empresaId)));
+    if (existing) {
+      const [updated] = await db.update(products).set(valores).where(eq(products.id, data.id)).returning();
+      return updated;
+    }
+  }
+
+  const [inserted] = await db.insert(products).values(valores).returning();
+  return inserted;
+}
+
+export async function deleteProduct(id: string) {
+  const empresaId = await getEmpresaId();
+  await db.delete(products).where(and(eq(products.id, id), eq(products.empresaId, empresaId)));
+  return { success: true };
+}

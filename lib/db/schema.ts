@@ -118,23 +118,21 @@ export const vehicles = pgTable(
 
 // ─── Produtos ─────────────────────────────────────────────────────────────────
 
-export const products = pgTable(
-  "products",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    empresaId: uuid("empresa_id").references(() => empresas.id, {
-      onDelete: "cascade",
-    }),
-    sku: text("sku"),
-    descricao: text("descricao").notNull(),
-    comprimentoUtil: decimal("comprimento_util").notNull(),
-    larguraUtil: decimal("largura_util").notNull(),
-    alturaUtil: decimal("altura_util").notNull(),
-    pesoKg: decimal("peso_kg").notNull(),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
-  },
-  (t) => [
+export const products = pgTable("products", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  empresaId: uuid("empresa_id").references(() => empresas.id, { onDelete: "cascade" }),
+  sku: text("sku"),
+  descricao: text("descricao").notNull(),
+  comprimentoUtil: decimal("comprimento_util").notNull(),
+  larguraUtil: decimal("largura_util").notNull(),
+  alturaUtil: decimal("altura_util").notNull(),
+  pesoKg: decimal("peso_kg").notNull(),
+  // Support for Multi-volume Kits
+  isKit: boolean("is_kit").default(false),
+  kitVolumesJson: json("kit_volumes_json"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [
     index("products_empresa_idx").on(t.empresaId),
     // Upsert por SKU (quando existe) ou por descricao exata dentro da empresa
     uniqueIndex("products_sku_empresa_uidx").on(t.sku, t.empresaId),

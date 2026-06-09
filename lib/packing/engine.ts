@@ -176,6 +176,7 @@ function hasSufficientSupport(
  * Quanto MAIOR o score, MELHOR o encaixe.
  */
 function calculatePlacementScore(
+  boxName: string,
   cx: number, cy: number, cz: number,
   pw: number, ph: number, pd: number,
   vW: number, vD: number,
@@ -207,29 +208,39 @@ function calculatePlacementScore(
   if (cz + pd >= vD && placeNearDoor) contactArea += pw * ph; // Porta
 
   // 4. Bônus de Contato com Outros Itens
+  const kitInstanceId = boxName.split('__vol')[0];
+  let kitClusteringBonus = 0;
+
   for (const item of packed) {
+    let touches = false;
     // Contato Topo/Base
     if (Math.abs(item.y + item.h - cy) <= 0.5 || Math.abs(cy + ph - item.y) <= 0.5) {
       const xO = Math.max(0, Math.min(cx + pw, item.x + item.w) - Math.max(cx, item.x));
       const zO = Math.max(0, Math.min(cz + pd, item.z + item.d) - Math.max(cz, item.z));
-      if (xO > 0 && zO > 0) contactArea += xO * zO;
+      if (xO > 0 && zO > 0) { contactArea += xO * zO; touches = true; }
     }
     // Contato Lado a Lado (X)
     if (Math.abs(item.x + item.w - cx) <= 0.5 || Math.abs(cx + pw - item.x) <= 0.5) {
       const yO = Math.max(0, Math.min(cy + ph, item.y + item.h) - Math.max(cy, item.y));
       const zO = Math.max(0, Math.min(cz + pd, item.z + item.d) - Math.max(cz, item.z));
-      if (yO > 0 && zO > 0) contactArea += yO * zO;
+      if (yO > 0 && zO > 0) { contactArea += yO * zO; touches = true; }
     }
     // Contato Frente/Trás (Z)
     if (Math.abs(item.z + item.d - cz) <= 0.5 || Math.abs(cz + pd - item.z) <= 0.5) {
       const xO = Math.max(0, Math.min(cx + pw, item.x + item.w) - Math.max(cx, item.x));
       const yO = Math.max(0, Math.min(cy + ph, item.y + item.h) - Math.max(cy, item.y));
-      if (xO > 0 && yO > 0) contactArea += xO * yO;
+      if (xO > 0 && yO > 0) { contactArea += xO * yO; touches = true; }
+    }
+
+    // Enorme bônus para manter peças do mesmo kit coladas
+    if (touches && boxName.includes('__vol') && item.id.startsWith(kitInstanceId)) {
+      kitClusteringBonus += 100000;
     }
   }
 
   // Peso final da área de contato (cada 100cm² = 1 ponto, para não eclipsar a gravidade)
   score += contactArea * 0.1;
+  score += kitClusteringBonus;
 
   return score;
 }
@@ -407,17 +418,35 @@ export function computePacking(
     for (const item of items) {
       const product = products.find(p => p.id === item.produtoId);
       if (!product) continue;
-      const w = Math.max(1, n(product.larguraUtil));
-      const h = Math.max(1, n(product.alturaUtil));
-      const d = Math.max(1, n(product.comprimentoUtil));
-      const weight = n(product.pesoKg);
+      
+      const isKit = (product as any).isKit;
+      const kitVolumesJson = (product as any).kitVolumesJson;
+
       for (let q = 0; q < item.quantidade; q++) {
-        boxes.push({
-          name: `${product.id}__${client.id}__${stopId}__${q}`,
-          dims: [w, h, d],
-          weight,
-          product,
-        });
+        if (isKit && Array.isArray(kitVolumesJson) && kitVolumesJson.length > 0) {
+          // Explode the kit into multiple boxes
+          kitVolumesJson.forEach((vol: any, vIdx: number) => {
+            boxes.push({
+              name: `${product.id}__${client.id}__${stopId}__${q}__vol${vIdx}`,
+              dims: [Math.max(1, n(vol.larguraUtil)), Math.max(1, n(vol.alturaUtil)), Math.max(1, n(vol.comprimentoUtil))],
+              weight: n(vol.pesoKg),
+              product: { ...product, descricao: `${product.descricao} (${vol.descricao || `Vol ${vIdx + 1}`})` },
+            });
+          });
+        } else {
+          // Standard single-volume product
+          const w = Math.max(1, n(product.larguraUtil));
+          const h = Math.max(1, n(product.alturaUtil));
+          const d = Math.max(1, n(product.comprimentoUtil));
+          const weight = n(product.pesoKg);
+          
+          boxes.push({
+            name: `${product.id}__${client.id}__${stopId}__${q}`,
+            dims: [w, h, d],
+            weight,
+            product,
+          });
+        }
       }
     }
 
@@ -488,7 +517,7 @@ export function computePacking(
           if (hasLifoViolation(cx, cy, cz, pw, ph, pd, stopId, packed)) continue;
 
           // ✅ All constraints satisfied — Calcula Score Best-Fit
-          const score = calculatePlacementScore(cx, cy, cz, pw, ph, pd, vW, vD, placeNearDoor, packed);
+          const score = calculatePlacementScore(box.name, cx, cy, cz, pw, ph, pd, vW, vD, placeNearDoor, packed);
 
           if (!bestPlacement || score > bestPlacement.score) {
             bestPlacement = { rot, cx, cy, cz, score, pw, ph, pd };
@@ -571,7 +600,7 @@ export function computePacking(
 
         // ✅ Encaixe válido - Calcula Score
         // No fallback, placeNearDoor é falso para priorizar preencher buracos no fundo
-        const score = calculatePlacementScore(cx, cy, cz, pw, ph, pd, vW, vD, false, packed);
+        const score = calculatePlacementScore(box.name, cx, cy, cz, pw, ph, pd, vW, vD, false, packed);
 
         if (!bestPlacement || score > bestPlacement.score) {
           bestPlacement = { rot, cx, cy, cz, score, pw, ph, pd };
