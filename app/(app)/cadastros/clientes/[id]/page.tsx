@@ -31,6 +31,10 @@ type ClientFormData = z.infer<typeof clientSchema>;
 
 interface Client extends ClientFormData {
   id: string;
+  bairro?: string | null;
+  cidade?: string | null;
+  estado?: string | null;
+  cep?: string | null;
 }
 
 export default function ClienteDetalhesPage() {
@@ -130,7 +134,7 @@ export default function ClienteDetalhesPage() {
               {client.nome}
             </h3>
             <p className="text-sm text-zinc-500 dark:text-zinc-400 flex items-center gap-1 mt-1">
-              <MapPin className="size-4" /> {client.endereco || "Sem endereço"}
+              <MapPin className="size-4" /> {[client.endereco, client.bairro, client.cidade ? `${client.cidade}${client.estado ? ` - ${client.estado}` : ''}` : client.estado, client.cep].filter(Boolean).join(", ") || "Sem endereço"}
             </p>
             <p className="text-xs text-zinc-400 mt-1">
               Lat: {client.lat || "N/D"} | Lng: {client.lng || "N/D"}

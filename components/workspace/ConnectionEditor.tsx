@@ -324,7 +324,7 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
                   )}
                   {entidade === "clientes" && (
                     <p className="text-xs text-zinc-500 mb-2">
-                      Colunas esperadas via AS: <b className="text-red-500">nome</b> (obrigatório), <b>codigoErp</b> (recomendado para ID único), <b>endereco</b>, <b>lat</b>, <b>lng</b> (opcionais).
+                      Colunas esperadas via AS: <b className="text-red-500">nome</b> (obrigatório), <b>codigoErp</b> (recomendado para ID único), <b>endereco, bairro, cidade, estado, cep</b>, <b>lat</b>, <b>lng</b> (opcionais).
                     </p>
                   )}
                   {entidade === "produtos" && (
@@ -346,7 +346,7 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
                     )}
                     {entidade === "clientes" && (
                       <>
-                        <span className="text-blue-300">SELECT</span> c.razao_social <span className="text-pink-400">AS nome</span>, c.cd_cliente <span className="text-pink-400">AS codigoErp</span>, c.ds_endereco <span className="text-pink-400">AS endereco</span>
+                        <span className="text-blue-300">SELECT</span> c.razao_social <span className="text-pink-400">AS nome</span>, c.cd_cliente <span className="text-pink-400">AS codigoErp</span>, c.ds_endereco <span className="text-pink-400">AS endereco</span>, c.ds_bairro <span className="text-pink-400">AS bairro</span>, c.nm_cidade <span className="text-pink-400">AS cidade</span>, c.sg_uf <span className="text-pink-400">AS estado</span>, c.nr_cep <span className="text-pink-400">AS cep</span>
                         <br/><span className="text-blue-300">FROM</span> tb_clientes c WITH (NOLOCK)
                       </>
                     )}

@@ -38,8 +38,7 @@ export async function GET() {
     .from(clientes)
     .where(and(
       eq(clientes.empresaId, session.empresaId),
-      isNull(clientes.lat),
-      isNotNull(clientes.endereco),
+      isNull(clientes.lat)
     ));
 
   const [comCoordenadas] = await db
@@ -74,12 +73,19 @@ export async function POST() {
 
   // Busca clientes sem coordenadas
   const clientesSemCoord = await db
-    .select({ id: clientes.id, endereco: clientes.endereco, nome: clientes.nome })
+    .select({
+      id: clientes.id,
+      nome: clientes.nome,
+      endereco: clientes.endereco,
+      bairro: clientes.bairro,
+      cidade: clientes.cidade,
+      estado: clientes.estado,
+      cep: clientes.cep
+    })
     .from(clientes)
     .where(and(
       eq(clientes.empresaId, session.empresaId),
-      isNull(clientes.lat),
-      isNotNull(clientes.endereco),
+      isNull(clientes.lat)
     ))
     .limit(BATCH_SIZE);
 
@@ -88,11 +94,18 @@ export async function POST() {
   const detalhes: { nome: string; status: string }[] = [];
 
   for (const cliente of clientesSemCoord) {
-    if (!cliente.endereco?.trim()) { falhas++; continue; }
+    const fullAddress = [
+      cliente.endereco,
+      cliente.bairro,
+      cliente.cidade ? `${cliente.cidade}${cliente.estado ? ` - ${cliente.estado}` : ''}` : cliente.estado,
+      cliente.cep
+    ].filter(Boolean).join(", ");
+
+    if (!fullAddress) { falhas++; continue; }
 
     let success = false;
     try {
-      const coords = await geocodeAddress(cliente.nome, cliente.endereco, regionHint);
+      const coords = await geocodeAddress(cliente.nome, fullAddress, regionHint);
       if (coords) {
         await db
           .update(clientes)
@@ -131,8 +144,7 @@ export async function POST() {
     .from(clientes)
     .where(and(
       eq(clientes.empresaId, session.empresaId),
-      isNull(clientes.lat),
-      isNotNull(clientes.endereco),
+      isNull(clientes.lat)
     ));
 
   return NextResponse.json({

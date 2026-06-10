@@ -127,8 +127,7 @@ export default function CarregamentoDetailsPage() {
         carregamento.veiculo, 
         routeClients, 
         clientItemsFormatted, 
-        productsList, 
-        "eficiente"
+        productsList
       );
 
       const viewerData = {

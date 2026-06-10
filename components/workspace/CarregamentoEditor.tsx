@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, useCallback, Suspense } from "react";
 import { RouteMap, ClientMapData } from "@/components/maps/RouteMap";
 import { getClients } from "@/lib/actions/clients";
-import { getProducts } from "@/lib/actions/products";
+import { getProducts, saveProduct } from "@/lib/actions/products";
 import { getVehicles } from "@/lib/actions/vehicles";
 import { createCarregamento, updateCarregamento, getCarregamentoById, getCarregamentoPedidos } from "@/lib/actions/carregamentos";
 import { getPedidos, resolverErroPedido } from "@/lib/actions/pedidos";
@@ -29,7 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { computePacking, PackingResult, PackingMode, PACKING_MODES } from "@/lib/packing/engine";
+import { computePacking, PackingResult } from "@/lib/packing/engine";
 import { LoadingSequencePanel } from "@/components/visualization/LoadingSequencePanel";
 
 function SearchableSelect({
@@ -113,6 +113,100 @@ function SearchableSelect({
         </div>
       )}
     </div>
+  );
+}
+
+function QuickAddProductDialog({
+  item,
+  onCreated,
+}: {
+  item: any;
+  onCreated: (newProduct: any) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [formData, setFormData] = useState({
+    descricao: item.produtoErpDescricao || `Produto ${item.produtoErpCodigo}`,
+    sku: item.produtoErpCodigo || "",
+    comprimentoUtil: "",
+    larguraUtil: "",
+    alturaUtil: "",
+    pesoKg: "1",
+  });
+
+  const handleSave = async () => {
+    if (!formData.descricao || !formData.comprimentoUtil || !formData.larguraUtil || !formData.alturaUtil) {
+      alert("Preencha descrição e as dimensões!");
+      return;
+    }
+    setIsSaving(true);
+    try {
+      const result = await saveProduct({
+        descricao: formData.descricao,
+        sku: formData.sku,
+        comprimentoUtil: Number(formData.comprimentoUtil),
+        larguraUtil: Number(formData.larguraUtil),
+        alturaUtil: Number(formData.alturaUtil),
+        pesoKg: Number(formData.pesoKg),
+      });
+      if (result) {
+        onCreated(result);
+        setOpen(false);
+      } else {
+        alert("Erro ao cadastrar. Tente novamente.");
+      }
+    } catch (e) {
+      alert("Erro ao salvar produto");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button variant="ghost" size="sm" className="h-6 px-2 text-xs text-orange-600 hover:text-orange-700 hover:bg-orange-50 mt-1" />}>
+        <Plus className="size-3 mr-1" />
+        Cadastrar Rápido
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-[425px]">
+        <DialogHeader>
+          <DialogTitle>Cadastro Rápido de Produto</DialogTitle>
+          <DialogDescription>
+            Adicione as dimensões para poder usar este item na simulação 3D.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4 py-4">
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-zinc-500">Descrição</label>
+            <Input value={formData.descricao} onChange={(e) => setFormData({...formData, descricao: e.target.value})} />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-zinc-500">SKU (Código ERP)</label>
+            <Input value={formData.sku} onChange={(e) => setFormData({...formData, sku: e.target.value})} />
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-zinc-500">Comp. (cm)</label>
+              <Input type="number" step="any" value={formData.comprimentoUtil} onChange={(e) => setFormData({...formData, comprimentoUtil: e.target.value})} />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-zinc-500">Larg. (cm)</label>
+              <Input type="number" step="any" value={formData.larguraUtil} onChange={(e) => setFormData({...formData, larguraUtil: e.target.value})} />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-zinc-500">Alt. (cm)</label>
+              <Input type="number" step="any" value={formData.alturaUtil} onChange={(e) => setFormData({...formData, alturaUtil: e.target.value})} />
+            </div>
+          </div>
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
+          <Button disabled={isSaving} onClick={handleSave} className="bg-orange-600 hover:bg-orange-700 text-white">
+            {isSaving ? "Salvando..." : "Salvar e Selecionar"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -391,10 +485,9 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
   const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
   const [clientItems, setClientItems] = useState<ClientItems>({});
 
-  // 3D Packing Simulation
   const [packingResult, setPackingResult] = useState<PackingResult | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
-  const [packingMode, setPackingMode] = useState<PackingMode>("eficiente");
+  const [packingProgress, setPackingProgress] = useState(0);
 
   // Mapeamento De-Para Modal
   const [selectedPedido, setSelectedPedido] = useState<PedidoInfo | null>(null);
@@ -476,7 +569,6 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
             if (parsed.totalDistance) setTotalDistance(parsed.totalDistance);
             if (parsed.clientItems) setClientItems(parsed.clientItems);
             if (parsed.packingResult) setPackingResult(parsed.packingResult);
-            if (parsed.packingMode) setPackingMode(parsed.packingMode);
             if (parsed.openClients) setOpenClients(parsed.openClients);
             if (parsed.selectedClientIds) setSelectedClientIds(parsed.selectedClientIds);
             if (parsed.selectedIdsArray) setSelectedIds(new Set(parsed.selectedIdsArray));
@@ -506,13 +598,12 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
       totalDistance,
       clientItems,
       packingResult,
-      packingMode,
       openClients,
       selectedClientIds,
       selectedIdsArray: Array.from(selectedIds),
     };
     sessionStorage.setItem("novoCarregamentoState", JSON.stringify(stateToSave));
-  }, [step, selectedVehicle, routeClients, totalDistance, clientItems, packingResult, packingMode, openClients, selectedClientIds, selectedIds, isRestored]);
+  }, [step, selectedVehicle, routeClients, totalDistance, clientItems, packingResult, openClients, selectedClientIds, selectedIds, isRestored]);
 
   // ─── MEMOS DE ROTAS E CLIENTES ──────────────────────────────────────────
 
@@ -652,7 +743,7 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
     });
 
     try {
-      const result = computePacking(vehicle, tspClients, tempClientItems as any, products, packingMode);
+      const result = computePacking(vehicle, tspClients, tempClientItems as any, products);
       
       const totalVolumeAll = result.totalVolumePacked + result.unfit.reduce((acc, item: any) => {
         const produtoId = typeof item === "string" ? item.split("__")[0] : item.produtoId;
@@ -694,7 +785,7 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
       console.error("Real-time pre-packing computation failed", e);
       return null;
     }
-  }, [selectedVehicle, selectedReadyOrders, selectedClients, products, packingMode, vehicles]);
+  }, [selectedVehicle, selectedReadyOrders, selectedClients, products, vehicles]);
 
   // ─── CALLBACKS E AÇÕES ──────────────────────────────────────────────────
 
@@ -813,31 +904,63 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
 
   const handleGenerateVisualization = () => {
     setIsCalculating(true);
-    setTimeout(() => {
-      const vehicle = vehicles.find((v) => v.id === selectedVehicle);
-      if (!vehicle || routeClients.length === 0) {
-        setPackingResult({ packed: [], unfit: [], occupancy: 0, totalVolumePacked: 0, vehicleVolume: 0, totalWeightPacked: 0, weightLimitExceeded: false });
-      } else {
-        const result = computePacking(vehicle, routeClients, clientItems, products, packingMode);
-        setPackingResult(result);
+    setPackingProgress(0);
 
-        const viewerData = {
-          vehicle: {
-            larguraUtil: vehicle.larguraUtil,
-            alturaUtil: vehicle.alturaUtil,
-            comprimentoUtil: vehicle.comprimentoUtil,
-          },
-          packed: result.packed,
-          unfit: result.unfit,
-          occupancy: result.occupancy,
-          products,
-          routeClients,
-        };
-        sessionStorage.setItem("truckViewer3DData", JSON.stringify(viewerData));
-        window.open("/visualizacao-3d", "_blank");
-      }
+    const vehicle = vehicles.find((v) => v.id === selectedVehicle);
+    if (!vehicle || routeClients.length === 0) {
+      setPackingResult({ packed: [], unfit: [], occupancy: 0, totalVolumePacked: 0, vehicleVolume: 0, totalWeightPacked: 0, weightLimitExceeded: false });
       setIsCalculating(false);
-    }, 50);
+      return;
+    }
+
+    try {
+      const worker = new Worker(new URL('@/worker/packing.worker.ts', import.meta.url), { type: 'module' });
+
+      worker.onmessage = (e: MessageEvent) => {
+        const msg = e.data;
+        if (msg.type === "progress") {
+          setPackingProgress(msg.percent);
+        } else if (msg.type === "done") {
+          const result = msg.result;
+          setPackingResult(result);
+          
+          const viewerData = {
+            vehicle: {
+              larguraUtil: vehicle.larguraUtil,
+              alturaUtil: vehicle.alturaUtil,
+              comprimentoUtil: vehicle.comprimentoUtil,
+            },
+            packed: result.packed,
+            unfit: result.unfit,
+            occupancy: result.occupancy,
+            products,
+            routeClients,
+          };
+          sessionStorage.setItem("truckViewer3DData", JSON.stringify(viewerData));
+          window.open("/visualizacao-3d", "_blank");
+          
+          setIsCalculating(false);
+          worker.terminate();
+        }
+      };
+
+      worker.onerror = (err) => {
+        console.error("Worker error:", err);
+        setIsCalculating(false);
+        worker.terminate();
+      };
+
+      worker.postMessage({
+        vehicle,
+        routeClients,
+        clientItems,
+        products,
+        iterations: 100
+      });
+    } catch (err) {
+      console.error("Error starting Web Worker", err);
+      setIsCalculating(false);
+    }
   };
 
   const handleSave = async () => {
@@ -1474,41 +1597,30 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                     </p>
                   </div>
                   
-                  {/* Seletor de Modo */}
-                  <div className="space-y-2 w-full max-w-[400px]">
-                    <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest block">
-                      Modo de Cubagem 3D
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {(Object.entries(PACKING_MODES) as [PackingMode, typeof PACKING_MODES[PackingMode]][]).map(([key, mode]) => (
-                        <button
-                          key={key}
-                          onClick={() => setPackingMode(key)}
-                          className={`flex flex-col items-center gap-1 p-2 rounded-lg border-2 text-center transition-all cursor-pointer ${
-                            packingMode === key
-                              ? "border-orange-500 bg-orange-50"
-                              : "border-zinc-200 bg-white hover:border-zinc-300"
-                          }`}
-                        >
-                          <span className="text-base">{mode.icon}</span>
-                          <span className={`text-[10px] font-bold ${packingMode === key ? "text-orange-600" : "text-zinc-700"}`}>
-                            {mode.label}
-                          </span>
-                          <span className="text-[9px] text-zinc-400 leading-tight">{mode.description}</span>
-                        </button>
-                      ))}
-                    </div>
+                  <div className="w-full max-w-[400px]">
+                    <Button 
+                      size="lg" 
+                      className="w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold relative overflow-hidden transition-all duration-300"
+                      onClick={handleGenerateVisualization}
+                      disabled={isCalculating}
+                      style={{ backgroundColor: isCalculating ? '#fed7aa' : '#f97316' }}
+                    >
+                      {isCalculating && (
+                        <div 
+                          className="absolute left-0 top-0 h-full bg-orange-600 transition-all duration-300" 
+                          style={{ width: `${packingProgress}%` }}
+                        />
+                      )}
+                      <span className="relative z-10 flex items-center justify-center">
+                        {isCalculating ? (
+                          <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            Otimizando com IA ({packingProgress}%)...
+                          </>
+                        ) : "Simular Carregamento Otimizado"}
+                      </span>
+                    </Button>
                   </div>
-
-                  <Button 
-                    size="lg" 
-                    className="w-full max-w-[400px] bg-orange-500 hover:bg-orange-600 text-white font-semibold"
-                    onClick={handleGenerateVisualization}
-                    disabled={isCalculating}
-                    style={{ backgroundColor: '#f97316' }}
-                  >
-                    {isCalculating ? "Calculando..." : "Calcular Otimização 3D"}
-                  </Button>
                 </div>
               ) : (
                 <div className="h-full flex flex-col gap-4 flex-1 min-h-0">
@@ -1646,22 +1758,33 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                         <div key={item.id} className="border-b pb-4 last:border-0 last:pb-0 space-y-2">
                           <div className="flex justify-between text-sm">
                             <span className="font-medium text-zinc-850">
-                              Item #{idx + 1} — {item.produtoErpDescricao || `Código ERP: ${item.produtoErpCodigo}`}
+                              Item #{idx + 1} — {item.produtoErpDescricao || "Sem Descrição"} {item.produtoErpCodigo ? `(Cód: ${item.produtoErpCodigo})` : ""}
                             </span>
                             <span className="text-zinc-500 font-semibold">{item.quantidade} un</span>
                           </div>
                           
                           <div className="grid grid-cols-1 gap-1">
                             <label className="text-xs text-zinc-500">Mapear para Produto local:</label>
-                            <SearchableSelect
-                              value={resItens[item.id] || ""}
-                              onChange={(val) => setResItens(prev => ({ ...prev, [item.id]: val }))}
-                              placeholder="Pesquisar produto..."
-                              items={products.map(p => ({
-                                id: p.id,
-                                label: `${p.descricao} ${p.sku ? `(SKU: ${p.sku})` : ""}`
-                              }))}
-                            />
+                            <div className="flex flex-col">
+                              <SearchableSelect
+                                value={resItens[item.id] || ""}
+                                onChange={(val) => setResItens(prev => ({ ...prev, [item.id]: val }))}
+                                placeholder="Pesquisar produto..."
+                                items={products.map(p => ({
+                                  id: p.id,
+                                  label: `${p.descricao} ${p.sku ? `(SKU: ${p.sku})` : ""}`
+                                }))}
+                              />
+                              <div className="flex justify-end">
+                                <QuickAddProductDialog
+                                  item={item}
+                                  onCreated={(newProduct) => {
+                                    setProducts(prev => [...prev, newProduct]);
+                                    setResItens(prev => ({ ...prev, [item.id]: newProduct.id }));
+                                  }}
+                                />
+                              </div>
+                            </div>
                           </div>
                         </div>
                       );

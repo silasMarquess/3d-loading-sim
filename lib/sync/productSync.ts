@@ -1,6 +1,6 @@
-import { eq, and } from "drizzle-orm";
+import { eq, and, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { empresaConexoes } from "@/lib/db/schema";
+import { empresaConexoes, products } from "@/lib/db/schema";
 import { createConnector, type ConexaoConfig } from "@/lib/connectors";
 import { decryptCredentials } from "@/lib/sync/crypto";
 import { upsertProductsBatch } from "@/lib/actions/products";
@@ -122,18 +122,39 @@ export async function syncProdutos(conexaoId: string): Promise<SyncResult> {
     });
 
     if (rowsValidas.length > 0) {
-      // Processa em chunks para não travar o banco / event loop
-      const CHUNK_SIZE = 100;
-      for (let i = 0; i < rowsValidas.length; i += CHUNK_SIZE) {
-        const chunk = rowsValidas.slice(i, i + CHUNK_SIZE);
-        const batchResult = await upsertProductsBatch(chunk);
-        result.inserted += batchResult.inserted;
-        result.updated += batchResult.updated;
-        result.errors.push(...batchResult.errors);
-        
-        // Yield the event loop to prevent blocking if there are many chunks
-        if (i + CHUNK_SIZE < rowsValidas.length) {
-          await new Promise(res => setTimeout(res, 50));
+      // Otimização: buscar todos os produtos existentes e criar hash para filtrar modificações em memória
+      const existingProducts = await db
+        .select({ sku: products.sku, descricao: products.descricao, comprimentoUtil: products.comprimentoUtil, larguraUtil: products.larguraUtil, alturaUtil: products.alturaUtil, pesoKg: products.pesoKg })
+        .from(products)
+        .where(and(eq(products.empresaId, conexao.empresaId), isNotNull(products.sku)));
+
+      const existingMap = new Map<string, string>();
+      for (const p of existingProducts) {
+        existingMap.set(p.sku as string, JSON.stringify([p.descricao, Number(p.comprimentoUtil), Number(p.larguraUtil), Number(p.alturaUtil), Number(p.pesoKg)]));
+      }
+
+      const rowsToProcess = rowsValidas.filter(r => {
+        if (!r.sku) return true;
+        const existingHash = existingMap.get(r.sku);
+        if (!existingHash) return true; // novo produto
+        const newHash = JSON.stringify([r.descricao, Number(r.comprimentoUtil), Number(r.larguraUtil), Number(r.alturaUtil), Number(r.pesoKg)]);
+        return existingHash !== newHash; // se for igual, pula (false)
+      });
+
+      if (rowsToProcess.length > 0) {
+        // Processa em chunks para não travar o banco / event loop
+        const CHUNK_SIZE = 100;
+        for (let i = 0; i < rowsToProcess.length; i += CHUNK_SIZE) {
+          const chunk = rowsToProcess.slice(i, i + CHUNK_SIZE);
+          const batchResult = await upsertProductsBatch(chunk);
+          result.inserted += batchResult.inserted;
+          result.updated += batchResult.updated;
+          result.errors.push(...batchResult.errors);
+          
+          // Yield the event loop to prevent blocking if there are many chunks
+          if (i + CHUNK_SIZE < rowsToProcess.length) {
+            await new Promise(res => setTimeout(res, 50));
+          }
         }
       }
       result.errors = [...rowErrors, ...result.errors];

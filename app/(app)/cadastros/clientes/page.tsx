@@ -34,6 +34,10 @@ interface Client {
   nome: string;
   codigoErp?: string | null;
   endereco?: string | null;
+  bairro?: string | null;
+  cidade?: string | null;
+  estado?: string | null;
+  cep?: string | null;
   lat?: number | null;
   lng?: number | null;
 }
@@ -106,6 +110,10 @@ export default function ClientesPage() {
       nome: c.nome,
       codigoErp: (c as { codigoErp?: string | null }).codigoErp,
       endereco: c.endereco,
+      bairro: (c as { bairro?: string | null }).bairro,
+      cidade: (c as { cidade?: string | null }).cidade,
+      estado: (c as { estado?: string | null }).estado,
+      cep: (c as { cep?: string | null }).cep,
       lat: c.lat,
       lng: c.lng,
     })));
@@ -219,7 +227,7 @@ export default function ClientesPage() {
             {isGeocoding
               ? <Loader2 className="size-4 mr-2 animate-spin" />
               : <Globe className="size-4 mr-2" />}
-            {isGeocoding ? "Geocodificando..." : "Geocodificar Banco Completo"}
+            {isGeocoding ? "Geocodificando..." : "Geocodificar Pendentes"}
           </Button>
 
           <Dialog open={open} onOpenChange={(v) => {
@@ -438,7 +446,9 @@ export default function ClientesPage() {
                 <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-1">
                   <div className="flex items-start gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
                     <MapPin className="size-3.5 shrink-0 mt-0.5" />
-                    <span className="line-clamp-2">{client.endereco || "Sem endereço"}</span>
+                    <span className="line-clamp-2">
+                      {[client.endereco, client.bairro, client.cidade ? `${client.cidade}${client.estado ? ` - ${client.estado}` : ''}` : client.estado, client.cep].filter(Boolean).join(", ") || "Sem endereço"}
+                    </span>
                   </div>
                   <div className="flex items-center gap-1.5 text-xs">
                     <Globe className="size-3.5 shrink-0 text-zinc-400" />

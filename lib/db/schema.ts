@@ -167,6 +167,10 @@ export const clientes = pgTable(
       onDelete: "set null",
     }),
     endereco: text("endereco"),
+    bairro: text("bairro"),
+    cidade: text("cidade"),
+    estado: text("estado"),
+    cep: text("cep"),
     lat: decimal("lat"),
     lng: decimal("lng"),
     semCoordenadas: boolean("sem_coordenadas").notNull().default(false), // Flag: importado sem lat/lng

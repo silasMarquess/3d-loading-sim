@@ -1,6 +1,6 @@
-import { eq, and } from "drizzle-orm";
+import { eq, and, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { empresaConexoes } from "@/lib/db/schema";
+import { empresaConexoes, clientes } from "@/lib/db/schema";
 import { createConnector, type ConexaoConfig } from "@/lib/connectors";
 import { decryptCredentials } from "@/lib/sync/crypto";
 import { upsertClientsBatch } from "@/lib/actions/clients";
@@ -73,21 +73,44 @@ export async function syncClientes(conexaoId: string): Promise<SyncResult> {
         nome: r.nome ? String(r.nome) : `Cliente Sem Nome ${i}`,
         codigoErp: r.codigoErp ? String(r.codigoErp) : undefined,
         endereco: r.endereco ? String(r.endereco) : undefined,
+        bairro: r.bairro ? String(r.bairro) : undefined,
+        cidade: r.cidade ? String(r.cidade) : undefined,
+        estado: r.estado ? String(r.estado) : undefined,
+        cep: r.cep ? String(r.cep) : undefined,
         lat: r.lat ? parseFloat(String(r.lat)) : undefined,
         lng: r.lng ? parseFloat(String(r.lng)) : undefined,
       };
     });
 
-    if (mappedRows.length > 0) {
+    // Otimização: buscar todos os clientes existentes e criar hash para filtrar modificações em memória
+    const existingClients = await db
+      .select({ codigoErp: clientes.codigoErp, nome: clientes.nome, endereco: clientes.endereco, bairro: clientes.bairro, cidade: clientes.cidade, estado: clientes.estado, cep: clientes.cep })
+      .from(clientes)
+      .where(and(eq(clientes.empresaId, conexao.empresaId), isNotNull(clientes.codigoErp)));
+
+    const existingMap = new Map<string, string>();
+    for (const c of existingClients) {
+      existingMap.set(c.codigoErp as string, JSON.stringify([c.nome, c.endereco, c.bairro, c.cidade, c.estado, c.cep]));
+    }
+
+    const rowsToProcess = mappedRows.filter(r => {
+      if (!r.codigoErp) return true; // processa se não tiver ID ERP
+      const existingHash = existingMap.get(r.codigoErp);
+      if (!existingHash) return true; // novo cliente
+      const newHash = JSON.stringify([r.nome, r.endereco, r.bairro, r.cidade, r.estado, r.cep]);
+      return existingHash !== newHash; // se for igual, pula (false)
+    });
+
+    if (rowsToProcess.length > 0) {
       const CHUNK_SIZE = 100;
-      for (let i = 0; i < mappedRows.length; i += CHUNK_SIZE) {
-        const chunk = mappedRows.slice(i, i + CHUNK_SIZE);
+      for (let i = 0; i < rowsToProcess.length; i += CHUNK_SIZE) {
+        const chunk = rowsToProcess.slice(i, i + CHUNK_SIZE);
         const batchResult = await upsertClientsBatch(chunk);
         result.inserted += batchResult.inserted;
         result.updated += batchResult.updated;
         result.errors.push(...batchResult.errors);
         
-        if (i + CHUNK_SIZE < mappedRows.length) {
+        if (i + CHUNK_SIZE < rowsToProcess.length) {
           await new Promise(res => setTimeout(res, 50));
         }
       }

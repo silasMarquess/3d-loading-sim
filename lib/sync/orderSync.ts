@@ -289,7 +289,8 @@ async function findProduto(
 ): Promise<string | null> {
   // Tenta match por SKU
   if (sku) {
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sku);
+    const cleanSku = sku.trim();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanSku);
     const [bysku] = await db
       .select({ id: products.id })
       .from(products)
@@ -297,8 +298,8 @@ async function findProduto(
         and(
           eq(products.empresaId, empresaId),
           isUuid
-            ? or(eq(products.sku, sku), eq(products.id, sku))
-            : eq(products.sku, sku)
+            ? or(eq(products.sku, cleanSku), eq(products.id, cleanSku))
+            : eq(products.sku, cleanSku)
         )
       )
       .limit(1);
@@ -327,7 +328,8 @@ async function findCliente(
 ): Promise<string | null> {
   // Tenta match por código ERP ou ID
   if (codigoErp) {
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(codigoErp);
+    const cleanErp = codigoErp.trim();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanErp);
     const [byCode] = await db
       .select({ id: clientes.id })
       .from(clientes)
@@ -335,8 +337,8 @@ async function findCliente(
         and(
           eq(clientes.empresaId, empresaId),
           isUuid
-            ? or(eq(clientes.codigoErp, codigoErp), eq(clientes.id, codigoErp))
-            : eq(clientes.codigoErp, codigoErp)
+            ? or(eq(clientes.codigoErp, cleanErp), eq(clientes.id, cleanErp))
+            : eq(clientes.codigoErp, cleanErp)
         )
       )
       .limit(1);

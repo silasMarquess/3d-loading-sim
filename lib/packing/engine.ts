@@ -61,26 +61,18 @@ export interface PackingResult {
   weightLimitExceeded: boolean;
 }
 
-// ─── Modos de Empacotamento ──────────────────────────────────────────────────
+// ─── Options de Empacotamento ──────────────────────────────────────────────────
 
-export type PackingMode = "eficiente" | "pratica";
+export interface PackingWeights {
+  cy_ph: number;
+  pw: number;
+  cz: number;
+}
 
-export const PACKING_MODES: Record<PackingMode, {
-  label: string;
-  description: string;
-  icon: string;
-}> = {
-  eficiente: {
-    label: "Mais Eficiente",
-    description: "Máximo aproveitamento de espaço. Todas as rotações permitidas.",
-    icon: "📦",
-  },
-  pratica: {
-    label: "Mais Prática",
-    description: "Rotação horizontal apenas. Fácil de montar na prática.",
-    icon: "🔧",
-  },
-};
+export interface PackingOptions {
+  shuffleItems?: boolean;
+  weights?: PackingWeights;
+}
 
 // ─── Paleta de Zonas ─────────────────────────────────────────────────────────
 
@@ -181,23 +173,26 @@ function calculatePlacementScore(
   pw: number, ph: number, pd: number,
   vW: number, vD: number,
   placeNearDoor: boolean,
-  packed: PackedItem[]
+  packed: PackedItem[],
+  weights: PackingWeights
 ): number {
   let score = 0;
   
   // 1. Z-Position (Wall Building & LIFO)
-  // Peso GIGANTESCO para o eixo Z. Força o algoritmo a preencher "paredes" verticais
-  // do chão ao teto em uma fatia Z antes de avançar/recuar no caminhão.
-  // Isso imita perfeitamente o comportamento humano de carregar caminhões.
   if (placeNearDoor) {
-    score += cz * 1000; // Itens da porta colam na porta e sobem
+    score += cz * weights.cz;
   } else {
-    score -= cz * 1000; // Itens do fundo colam no fundo e sobem
+    score -= cz * weights.cz;
   }
 
-  // 2. Gravidade (Y baixo)
-  // Peso menor que Z, mas garante que dentro da mesma fatia vertical, a pilha comece do chão.
-  score -= cy * 10;
+  // 2. Gravidade e Altura (Y e ph)
+  score -= (cy + ph) * weights.cy_ph;
+  
+  // 3. Alinhamento Longitudinal (W vs D)
+  score -= pw * weights.pw;
+  
+  // Tie-breaker para encostar na esquerda
+  score -= cx * 1;
 
   // 3. Bônus de Área de Contato (Paredes e Chão)
   let contactArea = 0;
@@ -257,19 +252,12 @@ const ALL_ROTATIONS: [number, number, number][] = [
   [2, 1, 0], // DHW
 ];
 
-const ROTATIONS_BY_MODE: Record<PackingMode, [number, number, number][]> = {
-  eficiente: ALL_ROTATIONS,
-  pratica:   [[0, 1, 2], [0, 2, 1]], // horizontal spin only
-};
-
 /**
- * Retorna as rotações permitidas para um produto, respeitando
- * as restrições físicas de orientação (podeDeitar / podeDeLado).
- * Se o produto não pode deitar/de-lado, apenas giros no plano horizontal
- * são permitidos (a altura original permanece vertical → rot[1] === 1).
+ * Retorna as rotações permitidas para um produto.
+ * Todas permitidas por padrão para otimização máxima.
  */
-function getBoxRotations(product: Product, mode: PackingMode): [number, number, number][] {
-  return ROTATIONS_BY_MODE[mode] ?? ALL_ROTATIONS;
+function getBoxRotations(product: Product): [number, number, number][] {
+  return ALL_ROTATIONS;
 }
 
 /**
@@ -359,8 +347,9 @@ export function computePacking(
   routeClients: ClientMapData[],
   clientItems: ClientItems,
   products: Product[],
-  mode: PackingMode = "eficiente"
+  options?: PackingOptions
 ): PackingResult {
+  const weights = options?.weights || { cy_ph: 1100, pw: 1010, cz: 1000 };
   const vW = n(vehicle.larguraUtil);
   const vH = n(vehicle.alturaUtil);
   const vD = n(vehicle.comprimentoUtil);
@@ -461,6 +450,16 @@ export function computePacking(
       return (b.dims[0] * b.dims[1] * b.dims[2]) - (a.dims[0] * a.dims[1] * a.dims[2]);
     });
 
+    if (options?.shuffleItems) {
+      // Pequena mutação aleatória (swap random element to the front occasionally)
+      for (let s = boxes.length - 1; s > 0; s--) {
+        if (Math.random() < 0.2) { // 20% chance of swap
+          const j = Math.floor(Math.random() * (s + 1));
+          [boxes[s], boxes[j]] = [boxes[j], boxes[s]];
+        }
+      }
+    }
+
     for (const box of boxes) {
 
       // ── Rule: Vehicle weight limit ──
@@ -472,7 +471,7 @@ export function computePacking(
         continue;
       }
 
-      const boxRotations = getBoxRotations(box.product, mode);
+      const boxRotations = getBoxRotations(box.product);
 
       // Estratégia LIFO: todas as paradas preferem colar no fundo da pilha atual (Z alto, em direção à porta).
       // Isso constrói o empacotamento da porta para o fundo de forma sequencial (Stop 1 -> Stop 2 -> Stop 3).
@@ -517,7 +516,7 @@ export function computePacking(
           if (hasLifoViolation(cx, cy, cz, pw, ph, pd, stopId, packed)) continue;
 
           // ✅ All constraints satisfied — Calcula Score Best-Fit
-          const score = calculatePlacementScore(box.name, cx, cy, cz, pw, ph, pd, vW, vD, placeNearDoor, packed);
+          const score = calculatePlacementScore(box.name, cx, cy, cz, pw, ph, pd, vW, vD, placeNearDoor, packed, weights);
 
           if (!bestPlacement || score > bestPlacement.score) {
             bestPlacement = { rot, cx, cy, cz, score, pw, ph, pd };
@@ -564,7 +563,7 @@ export function computePacking(
     }
 
     let bestPlacement: { rot: number[], cx: number, cy: number, cz: number, score: number, pw: number, ph: number, pd: number } | null = null;
-    const boxRotations = getBoxRotations(box.product, mode);
+    const boxRotations = getBoxRotations(box.product);
 
     for (const rot of boxRotations) {
       const [d0, d1, d2] = box.dims;
@@ -600,7 +599,7 @@ export function computePacking(
 
         // ✅ Encaixe válido - Calcula Score
         // No fallback, placeNearDoor é falso para priorizar preencher buracos no fundo
-        const score = calculatePlacementScore(box.name, cx, cy, cz, pw, ph, pd, vW, vD, false, packed);
+        const score = calculatePlacementScore(box.name, cx, cy, cz, pw, ph, pd, vW, vD, false, packed, weights);
 
         if (!bestPlacement || score > bestPlacement.score) {
           bestPlacement = { rot, cx, cy, cz, score, pw, ph, pd };
