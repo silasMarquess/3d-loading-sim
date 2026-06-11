@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "../db";
-import { pedidos, clientes, pedidoItens, products } from "../db/schema";
+import { pedidos, clientes, pedidoItens, products, cidades } from "../db/schema";
 import { getSession } from "../auth/session";
 import { eq, desc, and, or, sql, inArray } from "drizzle-orm";
 
@@ -38,11 +38,12 @@ export async function getPedidos(carregamentoId?: string) {
         nome: clientes.nome,
         lat: clientes.lat,
         lng: clientes.lng,
-        cidade: clientes.cidadeId,
+        cidade: cidades.nome,
       },
     })
     .from(pedidos)
     .leftJoin(clientes, eq(pedidos.clienteId, clientes.id))
+    .leftJoin(cidades, eq(clientes.cidadeId, cidades.id))
     .where(whereClause)
     .orderBy(desc(pedidos.dataEmissao));
 
@@ -206,11 +207,12 @@ export async function getPedidoCompleto(pedidoId: string) {
           codigoErp: clientes.codigoErp,
           lat: clientes.lat,
           lng: clientes.lng,
-          cidadeId: clientes.cidadeId,
+          cidade: cidades.nome,
         },
       })
       .from(pedidos)
       .leftJoin(clientes, eq(pedidos.clienteId, clientes.id))
+      .leftJoin(cidades, eq(clientes.cidadeId, cidades.id))
       .where(and(eq(pedidos.empresaId, empresaId), eq(pedidos.id, pedidoId)))
       .limit(1);
 

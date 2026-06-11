@@ -34,6 +34,7 @@ export async function createVehicle(data: {
   larguraUtil: number;
   alturaUtil: number;
   capacidadeKg?: number;
+  consumoMedio?: number;
 }) {
   try {
     const empresaId = await getEmpresaId();
@@ -44,6 +45,7 @@ export async function createVehicle(data: {
       larguraUtil: data.larguraUtil.toString(),
       alturaUtil: data.alturaUtil.toString(),
       capacidadeKg: data.capacidadeKg ? data.capacidadeKg.toString() : null,
+      consumoMedio: data.consumoMedio ? data.consumoMedio.toString() : null,
     });
     return { success: true };
   } catch (error) {
@@ -62,6 +64,7 @@ export async function updateVehicle(
     larguraUtil: number;
     alturaUtil: number;
     capacidadeKg?: number;
+    consumoMedio?: number;
   }>
 ) {
   try {
@@ -72,6 +75,7 @@ export async function updateVehicle(
     if (data.larguraUtil) updateData.larguraUtil = data.larguraUtil.toString();
     if (data.alturaUtil) updateData.alturaUtil = data.alturaUtil.toString();
     if (data.capacidadeKg) updateData.capacidadeKg = data.capacidadeKg.toString();
+    if (data.consumoMedio !== undefined) updateData.consumoMedio = data.consumoMedio ? data.consumoMedio.toString() : null;
 
     await db
       .update(vehicles)
@@ -103,6 +107,7 @@ export interface VehicleImportRow {
   larguraUtil: number;
   alturaUtil: number;
   capacidadeKg?: number;
+  consumoMedio?: number;
 }
 
 export async function upsertVehiclesBatch(
@@ -125,6 +130,7 @@ export async function upsertVehiclesBatch(
           larguraUtil: row.larguraUtil.toString(),
           alturaUtil: row.alturaUtil.toString(),
           capacidadeKg: row.capacidadeKg ? row.capacidadeKg.toString() : null,
+          consumoMedio: row.consumoMedio ? row.consumoMedio.toString() : null,
         })
         .onConflictDoUpdate({
           // Deduplica pela descrição exata dentro da empresa
@@ -134,6 +140,7 @@ export async function upsertVehiclesBatch(
             larguraUtil: sql`excluded.largura_util`,
             alturaUtil: sql`excluded.altura_util`,
             capacidadeKg: sql`excluded.capacidade_kg`,
+            consumoMedio: sql`excluded.consumo_medio`,
           },
         })
         .returning({ xmax: sql<string>`xmax::text` });
@@ -146,4 +153,19 @@ export async function upsertVehiclesBatch(
   }
 
   return { inserted, updated, errors };
+}
+
+export async function getVehicleById(id: string) {
+  try {
+    const empresaId = await getEmpresaId();
+    const [vehicle] = await db
+      .select()
+      .from(vehicles)
+      .where(and(eq(vehicles.id, id), eq(vehicles.empresaId, empresaId)))
+      .limit(1);
+    return vehicle || null;
+  } catch (error) {
+    console.error("Error fetching vehicle by id:", error);
+    return null;
+  }
 }

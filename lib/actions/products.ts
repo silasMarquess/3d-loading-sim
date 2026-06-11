@@ -123,16 +123,24 @@ export async function saveProduct(data: Omit<ProductImportRow, "sku"> & { sku?: 
     kitVolumesJson: data.kitVolumesJson || null,
   };
 
-  if (data.id && data.id.length > 20) { // Check if it's a UUID and not a temp Date.now() string
-    const [existing] = await db.select().from(products).where(and(eq(products.id, data.id), eq(products.empresaId, empresaId)));
-    if (existing) {
-      const [updated] = await db.update(products).set(valores).where(eq(products.id, data.id)).returning();
-      return updated;
+  try {
+    if (data.id && data.id.length > 20) { // Check if it's a UUID and not a temp Date.now() string
+      const [existing] = await db.select().from(products).where(and(eq(products.id, data.id), eq(products.empresaId, empresaId)));
+      if (existing) {
+        const [updated] = await db.update(products).set(valores).where(eq(products.id, data.id)).returning();
+        return updated;
+      }
     }
-  }
 
-  const [inserted] = await db.insert(products).values(valores).returning();
-  return inserted;
+    const [inserted] = await db.insert(products).values(valores).returning();
+    return inserted;
+  } catch (error: any) {
+    console.error("Error saving product:", error);
+    if (error.code === '23505') {
+      return { error: "Já existe um produto cadastrado com esta mesma descrição ou código." };
+    }
+    return { error: "Erro interno ao salvar o produto." };
+  }
 }
 
 export async function deleteProduct(id: string) {

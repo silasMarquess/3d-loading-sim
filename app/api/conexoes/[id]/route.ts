@@ -108,3 +108,33 @@ export async function DELETE(
     );
   }
 }
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await getSession();
+    if (!session || !session.empresaId) {
+      return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+    }
+
+    const { id } = await params;
+    const body = await request.json();
+    const { ativo } = body;
+
+    await db
+      .update(empresaConexoes)
+      .set({ ativo })
+      .where(
+        and(
+          eq(empresaConexoes.id, id),
+          eq(empresaConexoes.empresaId, session.empresaId)
+        )
+      );
+
+    return NextResponse.json({ ok: true, ativo });
+  } catch (error: any) {
+    return NextResponse.json({ error: "Erro interno", details: error.message }, { status: 500 });
+  }
+}

@@ -106,6 +106,7 @@ export const vehicles = pgTable(
     larguraUtil: decimal("largura_util").notNull(),
     alturaUtil: decimal("altura_util").notNull(),
     capacidadeKg: decimal("capacidade_kg"),
+    consumoMedio: decimal("consumo_medio"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

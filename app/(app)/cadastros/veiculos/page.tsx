@@ -28,6 +28,7 @@ const vehicleSchema = z.object({
   larguraUtil: z.coerce.number().positive("Deve ser maior que zero"),
   alturaUtil: z.coerce.number().positive("Deve ser maior que zero"),
   capacidadeKg: z.coerce.number().positive("Deve ser maior que zero").optional(),
+  consumoMedio: z.coerce.number().positive("Deve ser maior que zero").optional(),
 })
 
 type VehicleFormData = z.infer<typeof vehicleSchema>
@@ -64,6 +65,7 @@ export default function VeiculosPage() {
       larguraUtil: Number(v.larguraUtil),
       alturaUtil: Number(v.alturaUtil),
       capacidadeKg: v.capacidadeKg ? Number(v.capacidadeKg) : undefined,
+      consumoMedio: v.consumoMedio ? Number(v.consumoMedio) : undefined,
     })));
   }, []);
 
@@ -140,6 +142,7 @@ export default function VeiculosPage() {
               larguraUtil: 0,
               alturaUtil: 0,
               capacidadeKg: 0,
+              consumoMedio: 0,
             })
           }
         }}>
@@ -197,12 +200,21 @@ export default function VeiculosPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium mb-1">Capacidade de Carga (kg)</label>
-                <Input type="number" {...register("capacidadeKg")} placeholder="Ex: 12000" />
-                {errors.capacidadeKg && (
-                  <p className="text-sm text-destructive mt-1">{errors.capacidadeKg.message}</p>
-                )}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-1">Capacidade de Carga (kg)</label>
+                  <Input type="number" {...register("capacidadeKg")} placeholder="Ex: 12000" />
+                  {errors.capacidadeKg && (
+                    <p className="text-sm text-destructive mt-1">{errors.capacidadeKg.message}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Consumo Médio (km/l)</label>
+                  <Input type="number" step="0.1" {...register("consumoMedio")} placeholder="Ex: 2.5" />
+                  {errors.consumoMedio && (
+                    <p className="text-sm text-destructive mt-1">{errors.consumoMedio.message}</p>
+                  )}
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-4">
@@ -231,7 +243,7 @@ export default function VeiculosPage() {
                   Capacidade: {vehicle.capacidadeKg ? `${vehicle.capacidadeKg} kg` : "Não informada"}
                 </p>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Placa: {vehicle.placa || "N/D"} | RENAVAM: {vehicle.renavam || "N/D"}
+                  Placa: {vehicle.placa || "N/D"} | RENAVAM: {vehicle.renavam || "N/D"} | Consumo: {vehicle.consumoMedio ? `${vehicle.consumoMedio} km/l` : "N/D"}
                 </p>
                 <p className="text-sm font-medium text-orange-600 dark:text-orange-400 mt-0.5">
                   Volume Útil: {((vehicle.comprimentoUtil * vehicle.larguraUtil * vehicle.alturaUtil) / 1000000).toFixed(2)} m³
@@ -254,10 +266,22 @@ export default function VeiculosPage() {
               </div>
             </div>
 
-            <div className="mt-4 pt-4 border-t">
-              <Button render={<Link href={`/cadastros/veiculos/${vehicle.id}`} />} className="w-full bg-orange-600 hover:bg-orange-700 text-white">
+            <div className="mt-4 pt-4 border-t flex gap-2">
+              <Button 
+                variant="outline"
+                className="w-1/2"
+                onClick={() => {
+                  setEditingVehicle(vehicle)
+                  setOpen(true)
+                  reset(vehicle)
+                }}
+              >
+                <Pencil className="size-4 mr-2 text-zinc-500" />
+                Editar
+              </Button>
+              <Button render={<Link href={`/cadastros/veiculos/${vehicle.id}`} />} className="w-1/2 bg-orange-600 hover:bg-orange-700 text-white">
                 <Box className="size-4 mr-2" />
-                Visualizar 3D
+                Ver 3D
               </Button>
             </div>
 
@@ -266,19 +290,8 @@ export default function VeiculosPage() {
                 variant="ghost" 
                 size="icon-sm" 
                 className="h-8 w-8"
-                onClick={() => {
-                  setEditingVehicle(vehicle)
-                  setOpen(true)
-                  reset(vehicle)
-                }}
-              >
-                <Pencil className="size-4 text-zinc-500 hover:text-zinc-900" />
-              </Button>
-              <Button 
-                variant="ghost" 
-                size="icon-sm" 
-                className="h-8 w-8"
                 onClick={() => handleDelete(vehicle.id)}
+                title="Excluir Veículo"
               >
                 <Trash className="size-4 text-destructive" />
               </Button>

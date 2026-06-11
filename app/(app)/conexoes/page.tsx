@@ -62,6 +62,20 @@ export default function ConexoesPage() {
     }
   }
 
+  async function handleToggleActive(id: string, currentAtivo: boolean) {
+    const novoStatus = !currentAtivo;
+    const res = await fetch(`/api/conexoes/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ativo: novoStatus }),
+    });
+    if (res.ok) {
+      setConexoes(c => c.map(x => x.id === id ? { ...x, ativo: novoStatus } : x));
+    } else {
+      alert("Erro ao alterar o status da conexão.");
+    }
+  }
+
   return (
     <div className="min-h-full bg-zinc-100 p-6">
       <div className="max-w-4xl mx-auto">
@@ -118,9 +132,12 @@ export default function ConexoesPage() {
                     )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <Button variant="outline" size="sm" onClick={() => handleSync(c.id)} disabled={syncing === c.id} className="gap-1.5">
+                    <Button variant="outline" size="sm" onClick={() => handleSync(c.id)} disabled={syncing === c.id || !c.ativo} className="gap-1.5" title={!c.ativo ? "Ative a conexão para sincronizar" : ""}>
                       {syncing === c.id ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
                       Sincronizar
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => handleToggleActive(c.id, c.ativo)} className={cn("text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100", c.ativo && "hover:text-amber-600 hover:bg-amber-50")} title={c.ativo ? "Inativar conexão" : "Ativar conexão"}>
+                      <Power className="size-4" />
                     </Button>
                     <Button variant="ghost" size="sm" onClick={() => window.location.href = `/conexoes/${c.id}/editar`} className="text-zinc-400 hover:text-orange-600 hover:bg-orange-50" title="Editar conexão">
                       <Pencil className="size-4" />

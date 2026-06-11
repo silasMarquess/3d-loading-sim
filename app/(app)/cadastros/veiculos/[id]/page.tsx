@@ -7,39 +7,7 @@ import { ArrowLeft, Truck, Ruler, Weight } from "lucide-react"
 import { Canvas } from "@react-three/fiber"
 import { OrbitControls, Edges, Html } from "@react-three/drei"
 
-// Dados fictícios (copiados para simulação)
-const dummyVehicles = [
-  {
-    id: "1",
-    descricao: "Caminhão Baú Truck",
-    placa: "AAA-1234",
-    renavam: "12345678901",
-    comprimentoUtil: 850,
-    larguraUtil: 245,
-    alturaUtil: 260,
-    capacidadeKg: 12000,
-  },
-  {
-    id: "2",
-    descricao: "Carreta 3 Eixos",
-    placa: "BBB-5678",
-    renavam: "23456789012",
-    comprimentoUtil: 1350,
-    larguraUtil: 250,
-    alturaUtil: 270,
-    capacidadeKg: 25000,
-  },
-  {
-    id: "3",
-    descricao: "VUC (Veículo Urbano)",
-    placa: "CCC-9012",
-    renavam: "34567890123",
-    comprimentoUtil: 450,
-    larguraUtil: 220,
-    alturaUtil: 220,
-    capacidadeKg: 3000,
-  },
-]
+import { getVehicleById } from "@/lib/actions/vehicles"
 
 // Componente do Baú 3D (Simulação de Caminhão Real)
 function BoxBau({ dims }: { dims: { w: number, h: number, d: number } }) {
@@ -125,8 +93,26 @@ function BoxBau({ dims }: { dims: { w: number, h: number, d: number } }) {
 export default function VehicleDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = React.use(params)
   const router = useRouter()
+  
+  const [vehicle, setVehicle] = React.useState<any>(null)
+  const [loading, setLoading] = React.useState(true)
 
-  const vehicle = dummyVehicles.find((v) => v.id === id)
+  React.useEffect(() => {
+    async function load() {
+      const v = await getVehicleById(id)
+      setVehicle(v)
+      setLoading(false)
+    }
+    load()
+  }, [id])
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[50vh] gap-4">
+        <h2 className="text-2xl font-bold">Carregando veículo...</h2>
+      </div>
+    )
+  }
 
   if (!vehicle) {
     return (
@@ -137,7 +123,7 @@ export default function VehicleDetailsPage({ params }: { params: Promise<{ id: s
     )
   }
 
-  const volume = ((vehicle.comprimentoUtil * vehicle.larguraUtil * vehicle.alturaUtil) / 1000000).toFixed(2)
+  const volume = ((Number(vehicle.comprimentoUtil) * Number(vehicle.larguraUtil) * Number(vehicle.alturaUtil)) / 1000000).toFixed(2)
 
   return (
     <div className="space-y-6 h-full flex flex-col">

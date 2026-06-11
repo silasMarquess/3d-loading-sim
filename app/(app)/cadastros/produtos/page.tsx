@@ -205,17 +205,20 @@ export default function ProdutosPage() {
     setIsSaving(true)
     try {
       const saved = await saveProduct({ ...data, id: editingProduct?.id })
+      if ((saved as any).error) {
+        throw new Error((saved as any).error);
+      }
       if (editingProduct) {
-        setProducts((prev) => prev.map((p) => p.id === saved.id ? (saved as unknown as Product) : p))
+        setProducts((prev) => prev.map((p) => p.id === (saved as any).id ? (saved as unknown as Product) : p))
       } else {
         setProducts((prev) => [...prev, (saved as unknown as Product)])
       }
       setOpen(false)
       setEditingProduct(null)
       reset()
-    } catch (error) {
-      console.error("Erro ao salvar:", error)
-      alert("Erro ao salvar produto no banco de dados.")
+    } catch (e: any) {
+      console.error("Erro ao salvar:", e)
+      alert(e.message || "Erro ao salvar produto no banco de dados.")
     } finally {
       setIsSaving(false)
     }
