@@ -10,7 +10,7 @@ import { getPedidos, resolverErroPedido } from "@/lib/actions/pedidos";
 import { getEmpresaPerfil } from "@/lib/actions/empresa";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, Trash, ArrowLeft, ArrowRight, Save, Box, ChevronDown, ChevronUp, Package, Loader2, CheckCircle2, AlertTriangle, Route as RouteIcon, User, HelpCircle, AlertCircle, Eye, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Plus, Trash, ArrowLeft, ArrowRight, Save, Box, ChevronDown, ChevronUp, Package, Loader2, CheckCircle2, AlertTriangle, Route as RouteIcon, User, HelpCircle, AlertCircle, Eye, PanelLeftClose, PanelLeftOpen, BrainCircuit, Map as MapIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -21,6 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import {
   Select,
@@ -31,6 +32,7 @@ import {
 } from "@/components/ui/select";
 import { computePacking, PackingResult } from "@/lib/packing/engine";
 import { LoadingSequencePanel } from "@/components/visualization/LoadingSequencePanel";
+import { agruparPedidosPorRegiao, salvarGruposIA, RouteGroup } from "@/lib/actions/routing-ia";
 
 function SearchableSelect({
   items,
@@ -510,7 +512,69 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
   const [isReprocessing, setIsReprocessing] = useState(false);
   const [reprocessMsg, setReprocessMsg] = useState<string | null>(null);
 
+  // IA Routing State
+  const [iaModalOpen, setIaModalOpen] = useState(false);
+  const [iaNumRoutes, setIaNumRoutes] = useState(2);
+  const [iaGroups, setIaGroups] = useState<RouteGroup[] | null>(null);
+  const [iaLoading, setIaLoading] = useState(false);
+  const [iaVehicleSelections, setIaVehicleSelections] = useState<Record<string, string>>({});
+  const [iaDepot, setIaDepot] = useState<any>(null);
+  const [previewGroup, setPreviewGroup] = useState<RouteGroup | null>(null);
+
   // ─── CARGA INICIAL DOS DADOS ──────────────────────────────────────────────
+
+  const handleGerarGruposIA = async () => {
+    if (!selectedVehicle) {
+      alert("Selecione um veículo primeiro.");
+      return;
+    }
+    setIaLoading(true);
+    const res = await agruparPedidosPorRegiao(selectedVehicle);
+    if (res.success && res.data) {
+      setIaGroups(res.data);
+      setIaDepot(res.depot);
+      
+      // Auto-select the chosen vehicle for all groups
+      const newSelections: Record<string, string> = {};
+      res.data.forEach(g => {
+         newSelections[g.id] = selectedVehicle;
+      });
+      setIaVehicleSelections(newSelections);
+
+    } else {
+      alert("Erro: " + res.error);
+    }
+    setIaLoading(false);
+  };
+
+  const handleSalvarGruposIA = async () => {
+    if (!iaGroups) return;
+    
+    const gruposParaSalvar = [];
+    for (const g of iaGroups) {
+      const vId = iaVehicleSelections[g.id];
+      if (!vId) {
+        alert("Selecione um veículo para todas as rotas (ou feche rotas vazias).");
+        return;
+      }
+      gruposParaSalvar.push({
+        veiculoId: vId,
+        route: g,
+        depot: iaDepot
+      });
+    }
+
+    setIaLoading(true);
+    const res = await salvarGruposIA(gruposParaSalvar);
+    if (res.success && 'count' in res) {
+      alert(`${res.count} carregamentos gerados com sucesso!`);
+      setIaModalOpen(false);
+      router.push("/carregamentos");
+    } else {
+      alert("Erro ao salvar: " + (res as any).error);
+    }
+    setIaLoading(false);
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -1016,31 +1080,90 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
     }
   };
 
+  const getPackedAndUnfitItems = () => {
+    const unfitCounts: Record<string, Record<string, number>> = {};
+    if (packingResult && packingResult.unfit && packingResult.unfit.length > 0) {
+      const unfitInstances = new Set<string>();
+      packingResult.unfit.forEach((boxName: string) => {
+        const parts = boxName.split("__");
+        const produtoId = parts[0];
+        const clientId = parts[1];
+        const stopId = parts[2];
+        const q = parts[3];
+        unfitInstances.add(`${produtoId}__${clientId}__${stopId}__${q}`);
+      });
+
+      unfitInstances.forEach(inst => {
+        const [produtoId, clientId] = inst.split("__");
+        if (!unfitCounts[clientId]) unfitCounts[clientId] = {};
+        unfitCounts[clientId][produtoId] = (unfitCounts[clientId][produtoId] || 0) + 1;
+      });
+    }
+
+    const itemsToPack: any[] = [];
+    const itemsToSaldo: { clienteId: string; itens: { produtoId: string; quantidade: number }[] }[] = [];
+
+    routeClients.forEach((client, index) => {
+      const cItems = clientItems[client.id] || [];
+      const clientSaldos: { produtoId: string; quantidade: number }[] = [];
+
+      cItems.forEach((item) => {
+        const unfitQty = unfitCounts[client.id]?.[item.produtoId] || 0;
+        const packedQty = item.quantidade - unfitQty;
+
+        if (packedQty > 0) {
+          itemsToPack.push({
+            produtoId: item.produtoId,
+            clienteId: client.id,
+            quantidade: packedQty,
+            ordemDescarga: index + 1,
+          });
+        }
+
+        if (unfitQty > 0) {
+          clientSaldos.push({
+            produtoId: item.produtoId,
+            quantidade: unfitQty,
+          });
+        }
+      });
+
+      if (clientSaldos.length > 0) {
+        itemsToSaldo.push({
+          clienteId: client.id,
+          itens: clientSaldos,
+        });
+      }
+    });
+
+    return { itemsToPack, itemsToSaldo };
+  };
+
   const handleSave = async () => {
     if (!selectedVehicle) {
       alert("Selecione um veículo.");
       return;
     }
-    setIsSaving(true);
 
-    const items: any[] = [];
-    routeClients.forEach((client, index) => {
-      const cItems = clientItems[client.id] || [];
-      cItems.forEach((item) => {
-        items.push({
-          produtoId: item.produtoId,
-          clienteId: client.id,
-          quantidade: item.quantidade,
-          ordemDescarga: index + 1,
-        });
-      });
-    });
+    const { itemsToPack, itemsToSaldo } = getPackedAndUnfitItems();
 
-    if (items.length === 0) {
+    if (itemsToPack.length === 0 && itemsToSaldo.length === 0) {
       alert("Adicione pelo menos um item.");
-      setIsSaving(false);
       return;
     }
+
+    if (itemsToPack.length === 0) {
+      alert("Nenhum item coube no carregamento. Revise a cubagem antes de salvar.");
+      return;
+    }
+
+    const totalUnfit = itemsToSaldo.reduce((acc, c) => acc + c.itens.reduce((sum, i) => sum + i.quantidade, 0), 0);
+    if (totalUnfit > 0) {
+      const confirmSaldo = confirm(`Existem ${totalUnfit} itens que não couberam no veículo.\n\nDeseja gerar pedidos de Saldo para estes itens automaticamente?`);
+      if (!confirmSaldo) return;
+    }
+
+    setIsSaving(true);
 
     const payload = {
       idVeiculo: selectedVehicle,
@@ -1048,8 +1171,9 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
         distance: totalDistance,
         stops: routeClients.map((c) => ({ id: c.id, nome: c.nome })),
       },
-      items,
+      items: itemsToPack,
       pedidoIds: Array.from(selectedIds),
+      saldoData: itemsToSaldo.length > 0 ? itemsToSaldo : undefined,
     };
 
     let res;
@@ -1144,7 +1268,111 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
   // ─── RENDERS DOS PASSOS ─────────────────────────────────────────────────
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-white border border-zinc-200 rounded-2xl shadow-sm">
+    <div className="flex flex-col h-full overflow-hidden bg-zinc-50 relative">
+
+      <Dialog open={iaModalOpen} onOpenChange={(open) => { setIaModalOpen(open); if(!open) { setIaGroups(null); setIaVehicleSelections({}); setPreviewGroup(null); } }}>
+        <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle>🪄 Agrupamento Inteligente (IA)</DialogTitle>
+            <DialogDescription>
+              O sistema dividirá os pedidos pendentes em grupos lógicos por região/cidade.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="flex-1 overflow-y-auto pr-2">
+            {!iaGroups ? (
+              <div className="flex flex-col items-center justify-center py-12 space-y-4">
+                <p className="text-sm text-zinc-600 max-w-md text-center">
+                  A Inteligência Artificial criará rotas automáticas considerando o tamanho e peso máximo do veículo selecionado, dando prioridade para os pedidos com mais itens.
+                </p>
+                <Button onClick={handleGerarGruposIA} disabled={iaLoading} className="bg-blue-600 hover:bg-blue-700 text-white mt-4">
+                  {iaLoading ? "Analisando..." : "Gerar Grupos de Pedidos"}
+                </Button>
+              </div>
+            ) : previewGroup ? (
+              <div className="flex flex-col h-full space-y-4">
+                 <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-lg text-zinc-800 flex items-center gap-2">
+                       <MapIcon className="w-5 h-5 text-orange-600" />
+                       Pré-visualização da Rota
+                    </h3>
+                    <Button variant="outline" size="sm" onClick={() => setPreviewGroup(null)}>Voltar para Lista</Button>
+                 </div>
+                 <div className="flex-1 min-h-[400px] border rounded-xl overflow-hidden relative">
+                    <RouteMap 
+                      clients={allMapClients}
+                      selectedClientIds={["depot", ...previewGroup.stops.map(s => s.clienteId)]}
+                      onRouteCalculated={() => {}}
+                      readOnly={true}
+                    />
+                 </div>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {iaGroups.map((group, idx) => {
+                  const selectedVId = iaVehicleSelections[group.id];
+                  const selectedV = vehicles.find(v => v.id === selectedVId);
+                  const isOverweight = selectedV && Number(selectedV.capacidadeKg) < group.totalWeight;
+                  
+                  return (
+                    <div key={group.id} className="border rounded-xl p-4 bg-white shadow-sm">
+                      <div className="flex justify-between items-start mb-4">
+                        <div>
+                          <h3 className="font-bold text-lg text-zinc-800">Rota {idx + 1}</h3>
+                          <p className="text-sm text-zinc-500">{group.stops.length} paradas ({(group.distance / 1000).toFixed(1)} km aprox.)</p>
+                        </div>
+                        <div className="flex flex-col items-end gap-1">
+                          <Select value={selectedVId || ""} onValueChange={val => setIaVehicleSelections(prev => ({...prev, [group.id]: val || ""}))}>
+                            <SelectTrigger className={`w-64 h-8 text-xs ${isOverweight ? 'border-red-400 ring-1 ring-red-400' : ''}`}>
+                              <SelectValue placeholder="Selecione o Veículo" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {vehicles.map(v => (
+                                <SelectItem key={v.id} value={v.id}>
+                                  {v.descricao} ({v.capacidadeKg}kg)
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <div className={`text-xs font-semibold ${isOverweight ? 'text-red-600' : 'text-zinc-600'}`}>
+                            Peso da Carga: {group.totalWeight.toLocaleString()} kg
+                            {isOverweight && " (EXCEDIDO!)"}
+                          </div>
+                        </div>
+                      </div>
+                      
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {group.stops.map(stop => (
+                          <span key={stop.clienteId} className="px-2 py-1 bg-zinc-100 border text-[11px] rounded-md font-medium text-zinc-700 truncate max-w-[200px]" title={stop.nome}>
+                            {stop.nome}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="mt-4 pt-3 border-t">
+                        <Button variant="outline" size="sm" className="h-7 text-xs flex items-center gap-1 text-zinc-600 hover:text-orange-600 hover:bg-orange-50" onClick={() => setPreviewGroup(group)}>
+                           <MapIcon className="w-3.5 h-3.5" />
+                           Ver no Mapa
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="mt-4 pt-4 border-t">
+            <Button variant="outline" onClick={() => setIaModalOpen(false)}>Cancelar</Button>
+            {iaGroups && (
+              <Button onClick={handleSalvarGruposIA} disabled={iaLoading} className="bg-blue-600 hover:bg-blue-700 text-white">
+                {iaLoading ? "Salvando..." : "Confirmar e Salvar Rotas"}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <div className="flex h-full w-full overflow-hidden bg-white border border-zinc-200 rounded-2xl shadow-sm">
       
       {step === 1 ? (
         <>
@@ -1248,7 +1476,7 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                     }}
                   >
                     {isReprocessing ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <AlertCircle className="w-3.5 h-3.5 mr-1" />}
-                    {isReprocessing ? "Reprocessando..." : `Resolver Erros (${counts.incompletos})`}
+                    {isReprocessing ? "Reprocessando..." : `Erros (${counts.incompletos})`}
                   </Button>
                 )}
                 <Button 
@@ -1256,7 +1484,16 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                   style={{ backgroundColor: '#18181b', color: 'white' }}
                   onClick={() => setSelectedIds(new Set(ordersList.filter(p => p.status === "pronto").map(p => p.id)))}
                 >
-                  Selecionar Prontos
+                  Prontos
+                </Button>
+                <Button 
+                  className="flex-1 bg-blue-600 text-white hover:bg-blue-700 shadow-blue-500/20 shadow-lg text-[11px] h-8 font-semibold"
+                  disabled={!selectedVehicle}
+                  onClick={() => setIaModalOpen(true)}
+                  title={!selectedVehicle ? "Selecione o veículo primeiro" : ""}
+                >
+                  <BrainCircuit className="w-3.5 h-3.5 mr-1" />
+                  IA
                 </Button>
                 <Button 
                   className="flex-1 bg-orange-500 text-white hover:bg-orange-600 shadow-orange-500/20 shadow-lg text-[11px] h-8 font-semibold"
@@ -1265,7 +1502,7 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                   style={{ backgroundColor: (selectedIds.size > 0 && selectedVehicle) ? '#f97316' : '#fdba74', color: 'white' }}
                 >
                   <RouteIcon className="w-3.5 h-3.5 mr-1" />
-                  {initialCarregamentoId ? `Atualizar Carregamento (${selectedIds.size})` : `Cubagem 3D (${selectedIds.size})`}
+                  {initialCarregamentoId ? `Atualizar` : `Cubagem`}
                 </Button>
               </div>
 
@@ -1275,32 +1512,30 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                 </div>
               )}
 
-              {selectedIds.size > 0 && (
-                <div className="space-y-2 pt-3 border-t">
-                  <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider block">
-                    Selecione o Veículo para Cubagem:
-                  </label>
-                  <Select value={selectedVehicle} onValueChange={(val) => setSelectedVehicle(val || "")}>
-                    <SelectTrigger className="w-full bg-white border border-zinc-200">
-                      <SelectValue placeholder="-- Selecione o Caminhão --">
-                        {selectedVehicle ? (
-                          (() => {
-                            const v = vehicles.find(x => x.id === selectedVehicle);
-                            return v ? `${v.descricao} ${v.capacidadeKg ? `(${Number(v.capacidadeKg)} kg)` : ""}` : undefined;
-                          })()
-                        ) : undefined}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="bg-white">
-                      {vehicles.map(v => (
-                        <SelectItem key={v.id} value={v.id}>
-                          {v.descricao} {v.capacidadeKg ? `(${Number(v.capacidadeKg)} kg)` : ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+              <div className="space-y-2 pt-3 border-t">
+                <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider block">
+                  Selecione o Veículo para Rota/IA:
+                </label>
+                <Select value={selectedVehicle} onValueChange={(val) => setSelectedVehicle(val || "")}>
+                  <SelectTrigger className="w-full bg-white border border-zinc-200">
+                    <SelectValue placeholder="-- Selecione o Caminhão --">
+                      {selectedVehicle ? (
+                        (() => {
+                          const v = vehicles.find(x => x.id === selectedVehicle);
+                          return v ? `${v.descricao} ${v.capacidadeKg ? `(${Number(v.capacidadeKg)} kg)` : ""}` : undefined;
+                        })()
+                      ) : undefined}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="bg-white">
+                    {vehicles.map(v => (
+                      <SelectItem key={v.id} value={v.id}>
+                        {v.descricao} {v.capacidadeKg ? `(${Number(v.capacidadeKg)} kg)` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
               {prePackingResult && (
                 <div className="bg-zinc-50 border border-zinc-200 p-2.5 rounded-xl space-y-2 text-xs shadow-sm mx-3">
@@ -1937,6 +2172,7 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
         </DialogContent>
       </Dialog>
 
+      </div>
     </div>
   );
 }

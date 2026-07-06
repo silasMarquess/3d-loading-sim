@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
-import { carregamentos, carregamentoItens, pedidos, vehicles, products, clientes } from "@/lib/db/schema";
+import { carregamentos, carregamentoItens, pedidos, pedidoItens, vehicles, products, clientes } from "@/lib/db/schema";
 import { inArray, eq, desc, and } from "drizzle-orm";
 import { getSession } from "../auth/session";
 
@@ -14,6 +14,10 @@ export async function createCarregamento(data: {
     clienteId: string;
     quantidade: number;
     ordemDescarga: number;
+  }[];
+  saldoData?: {
+    clienteId: string;
+    itens: { produtoId: string; quantidade: number }[];
   }[];
 }) {
   try {
@@ -55,6 +59,62 @@ export async function createCarregamento(data: {
           .update(pedidos)
           .set({ status: "em_rota", carregamentoId: novoCarregamento.id, atualizadoEm: new Date() })
           .where(inArray(pedidos.id, data.pedidoIds));
+      }
+
+      // 4. Lidar com saldo (itens que não couberam)
+      if (data.saldoData && data.saldoData.length > 0 && data.pedidoIds && data.pedidoIds.length > 0) {
+        for (const saldo of data.saldoData) {
+          const erpIdBase = `SALDO-${Date.now().toString(36).toUpperCase()}-${saldo.clienteId.substring(0,4)}`;
+          
+          const [novoPedido] = await tx
+            .insert(pedidos)
+            .values({
+              empresaId,
+              clienteId: saldo.clienteId,
+              erpId: erpIdBase,
+              status: "pronto",
+              dataEmissao: new Date(),
+              observacao: "Gerado automaticamente por sobra de cubagem",
+            })
+            .returning({ id: pedidos.id });
+
+          const itensToInsert = saldo.itens.map(i => ({
+            pedidoId: novoPedido.id,
+            produtoId: i.produtoId,
+            quantidade: i.quantidade,
+          }));
+          await tx.insert(pedidoItens).values(itensToInsert);
+          
+          // Deduzir dos pedidos originais
+          for (const sItem of saldo.itens) {
+            let qtyToRemove = sItem.quantidade;
+            const originalItens = await tx
+              .select({ id: pedidoItens.id, quantidade: pedidoItens.quantidade })
+              .from(pedidoItens)
+              .innerJoin(pedidos, eq(pedidoItens.pedidoId, pedidos.id))
+              .where(
+                and(
+                  inArray(pedidos.id, data.pedidoIds),
+                  eq(pedidos.clienteId, saldo.clienteId),
+                  eq(pedidoItens.produtoId, sItem.produtoId)
+                )
+              );
+              
+            for (const oItem of originalItens) {
+              if (qtyToRemove <= 0) break;
+              if (oItem.quantidade <= qtyToRemove) {
+                qtyToRemove -= oItem.quantidade;
+                await tx.delete(pedidoItens).where(eq(pedidoItens.id, oItem.id));
+              } else {
+                await tx
+                  .update(pedidoItens)
+                  .set({ quantidade: oItem.quantidade - qtyToRemove })
+                  .where(eq(pedidoItens.id, oItem.id));
+                qtyToRemove = 0;
+              }
+            }
+          }
+        }
       }
 
       return { success: true, carregamentoId: novoCarregamento.id };
@@ -167,6 +227,10 @@ export async function updateCarregamento(id: string, data: {
     quantidade: number;
     ordemDescarga: number;
   }[];
+  saldoData?: {
+    clienteId: string;
+    itens: { produtoId: string; quantidade: number }[];
+  }[];
 }) {
   try {
     const session = await getSession();
@@ -214,6 +278,62 @@ export async function updateCarregamento(id: string, data: {
           .update(pedidos)
           .set({ status: "em_rota", carregamentoId: id, atualizadoEm: new Date() })
           .where(inArray(pedidos.id, data.pedidoIds));
+      }
+
+      // 4. Lidar com saldo (itens que não couberam)
+      if (data.saldoData && data.saldoData.length > 0 && data.pedidoIds && data.pedidoIds.length > 0) {
+        for (const saldo of data.saldoData) {
+          const erpIdBase = `SALDO-${Date.now().toString(36).toUpperCase()}-${saldo.clienteId.substring(0,4)}`;
+          
+          const [novoPedido] = await tx
+            .insert(pedidos)
+            .values({
+              empresaId,
+              clienteId: saldo.clienteId,
+              erpId: erpIdBase,
+              status: "pronto",
+              dataEmissao: new Date(),
+              observacao: "Gerado automaticamente por sobra de cubagem",
+            })
+            .returning({ id: pedidos.id });
+
+          const itensToInsert = saldo.itens.map(i => ({
+            pedidoId: novoPedido.id,
+            produtoId: i.produtoId,
+            quantidade: i.quantidade,
+          }));
+          await tx.insert(pedidoItens).values(itensToInsert);
+          
+          // Deduzir dos pedidos originais
+          for (const sItem of saldo.itens) {
+            let qtyToRemove = sItem.quantidade;
+            const originalItens = await tx
+              .select({ id: pedidoItens.id, quantidade: pedidoItens.quantidade })
+              .from(pedidoItens)
+              .innerJoin(pedidos, eq(pedidoItens.pedidoId, pedidos.id))
+              .where(
+                and(
+                  inArray(pedidos.id, data.pedidoIds),
+                  eq(pedidos.clienteId, saldo.clienteId),
+                  eq(pedidoItens.produtoId, sItem.produtoId)
+                )
+              );
+              
+            for (const oItem of originalItens) {
+              if (qtyToRemove <= 0) break;
+              if (oItem.quantidade <= qtyToRemove) {
+                qtyToRemove -= oItem.quantidade;
+                await tx.delete(pedidoItens).where(eq(pedidoItens.id, oItem.id));
+              } else {
+                await tx
+                  .update(pedidoItens)
+                  .set({ quantidade: oItem.quantidade - qtyToRemove })
+                  .where(eq(pedidoItens.id, oItem.id));
+                qtyToRemove = 0;
+              }
+            }
+          }
+        }
       }
 
       return { success: true, carregamentoId: id };

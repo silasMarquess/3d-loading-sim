@@ -88,6 +88,19 @@ function n(v: string | number | null | undefined): number {
   return Number(v) || 0;
 }
 
+function parseDim(v: string | number | null | undefined): number {
+  if (!v) return 0;
+  const str = String(v).replace(',', '.');
+  let val = Number(str) || 0;
+  
+  // Trata dados legados do ERP: se a dimensão for menor que 10 e tiver ponto decimal,
+  // assumimos que está em metros (ex: 1.88, 0.17) e convertemos para cm.
+  if (val > 0 && val < 10 && str.includes('.')) {
+    val = val * 100;
+  }
+  return Math.round(val);
+}
+
 function resolveZone(zPos: number, vehicleDepth: number): Zone {
   const ratio = zPos / vehicleDepth;
   if (ratio < 0.33) return "FUNDO";
@@ -350,9 +363,9 @@ export function computePacking(
   options?: PackingOptions
 ): PackingResult {
   const weights = options?.weights || { cy_ph: 1100, pw: 1010, cz: 1000 };
-  const vW = n(vehicle.larguraUtil);
-  const vH = n(vehicle.alturaUtil);
-  const vD = n(vehicle.comprimentoUtil);
+  const vW = parseDim(vehicle.larguraUtil);
+  const vH = parseDim(vehicle.alturaUtil);
+  const vD = parseDim(vehicle.comprimentoUtil);
   const maxKg = n(vehicle.capacidadeKg);
   const vehicleVolume = vW * vH * vD;
 
@@ -417,16 +430,16 @@ export function computePacking(
           kitVolumesJson.forEach((vol: any, vIdx: number) => {
             boxes.push({
               name: `${product.id}__${client.id}__${stopId}__${q}__vol${vIdx}`,
-              dims: [Math.max(1, n(vol.larguraUtil)), Math.max(1, n(vol.alturaUtil)), Math.max(1, n(vol.comprimentoUtil))],
+              dims: [Math.max(1, parseDim(vol.larguraUtil)), Math.max(1, parseDim(vol.alturaUtil)), Math.max(1, parseDim(vol.comprimentoUtil))],
               weight: n(vol.pesoKg),
               product: { ...product, descricao: `${product.descricao} (${vol.descricao || `Vol ${vIdx + 1}`})` },
             });
           });
         } else {
           // Standard single-volume product
-          const w = Math.max(1, n(product.larguraUtil));
-          const h = Math.max(1, n(product.alturaUtil));
-          const d = Math.max(1, n(product.comprimentoUtil));
+          const w = Math.max(1, parseDim(product.larguraUtil));
+          const h = Math.max(1, parseDim(product.alturaUtil));
+          const d = Math.max(1, parseDim(product.comprimentoUtil));
           const weight = n(product.pesoKg);
           
           boxes.push({
