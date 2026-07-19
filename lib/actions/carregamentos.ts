@@ -374,11 +374,43 @@ export async function cancelCarregamento(id: string) {
         .set({ status: "cancelado" })
         .where(and(eq(carregamentos.id, id), eq(carregamentos.empresaId, empresaId)));
 
-      // 2. Liberar os pedidos vinculados (voltam para "pronto" e carregamentoId = null)
-      await tx
-        .update(pedidos)
-        .set({ status: "pronto", carregamentoId: null, atualizadoEm: new Date() })
+      // 2. Busca os pedidos originais deste carregamento
+      const pedidosDoCarregamento = await tx
+        .select({ id: pedidos.id })
+        .from(pedidos)
         .where(and(eq(pedidos.carregamentoId, id), eq(pedidos.empresaId, empresaId)));
+
+      const pedidoIds = pedidosDoCarregamento.map(p => p.id);
+
+      // 3. Encontra e deleta todos os pedidos de saldo gerados a partir deste carregamento
+      if (pedidoIds.length > 0) {
+        const pedidosSaldo = await tx
+          .select({ id: pedidos.id })
+          .from(pedidos)
+          .where(
+            and(
+              eq(pedidos.empresaId, empresaId),
+              eq(pedidos.isSaldo, true),
+              inArray(pedidos.pedidoOrigemId, pedidoIds)
+            )
+          );
+
+        if (pedidosSaldo.length > 0) {
+          const saldoIds = pedidosSaldo.map(p => p.id);
+          // Deleta itens dos saldos (cascade poderia fazer isso, mas fazemos explicitamente para segurança)
+          await tx.delete(pedidoItens).where(inArray(pedidoItens.pedidoId, saldoIds));
+          // Deleta os pedidos de saldo
+          await tx.delete(pedidos).where(inArray(pedidos.id, saldoIds));
+        }
+      }
+
+      // 4. Liberar os pedidos originais vinculados (voltam para "pronto")
+      if (pedidoIds.length > 0) {
+        await tx
+          .update(pedidos)
+          .set({ status: "pronto", carregamentoId: null, atualizadoEm: new Date() })
+          .where(inArray(pedidos.id, pedidoIds));
+      }
 
       return { success: true };
     });
@@ -457,4 +489,70 @@ export async function concluirParada(id: string, stopIndex: number) {
     return { success: false, error: "Falha ao concluir parada" };
   }
 }
+
+export async function deleteCarregamento(id: string) {
+  try {
+    const session = await getSession();
+    const empresaId = session?.empresaId;
+    
+    if (!empresaId) {
+      throw new Error("Não autenticado");
+    }
+
+    return await db.transaction(async (tx) => {
+      // 1. Busca os pedidos deste carregamento
+      const pedidosDoCarregamento = await tx
+        .select({ id: pedidos.id })
+        .from(pedidos)
+        .where(and(eq(pedidos.carregamentoId, id), eq(pedidos.empresaId, empresaId)));
+
+      const pedidoIds = pedidosDoCarregamento.map(p => p.id);
+
+      // 2. Encontra e deleta pedidos de saldo vinculados
+      if (pedidoIds.length > 0) {
+        const pedidosSaldo = await tx
+          .select({ id: pedidos.id })
+          .from(pedidos)
+          .where(
+            and(
+              eq(pedidos.empresaId, empresaId),
+              eq(pedidos.isSaldo, true),
+              inArray(pedidos.pedidoOrigemId, pedidoIds)
+            )
+          );
+
+        if (pedidosSaldo.length > 0) {
+          const saldoIds = pedidosSaldo.map(p => p.id);
+          await tx.delete(pedidoItens).where(inArray(pedidoItens.pedidoId, saldoIds));
+          await tx.delete(pedidos).where(inArray(pedidos.id, saldoIds));
+        }
+      }
+
+      // 3. Liberar os pedidos originais vinculados
+      if (pedidoIds.length > 0) {
+        await tx
+          .update(pedidos)
+          .set({ status: "pronto", carregamentoId: null, atualizadoEm: new Date() })
+          .where(inArray(pedidos.id, pedidoIds));
+      }
+
+      // 4. Deletar itens do carregamento
+      await tx
+        .delete(carregamentoItens)
+        .where(eq(carregamentoItens.carregamentoId, id));
+
+      // 5. Deletar o carregamento
+      await tx
+        .delete(carregamentos)
+        .where(and(eq(carregamentos.id, id), eq(carregamentos.empresaId, empresaId)));
+
+      return { success: true };
+    });
+  } catch (error) {
+    console.error("Error deleting carregamento:", error);
+    return { success: false, error: "Falha ao deletar o carregamento" };
+  }
+}
+
+
 

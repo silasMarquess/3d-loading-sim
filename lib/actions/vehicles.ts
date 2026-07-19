@@ -35,6 +35,7 @@ export async function createVehicle(data: {
   alturaUtil: number;
   capacidadeKg?: number;
   consumoMedio?: number;
+  imagemUrl?: string | null;
 }) {
   try {
     const empresaId = await getEmpresaId();
@@ -46,6 +47,7 @@ export async function createVehicle(data: {
       alturaUtil: data.alturaUtil.toString(),
       capacidadeKg: data.capacidadeKg ? data.capacidadeKg.toString() : null,
       consumoMedio: data.consumoMedio ? data.consumoMedio.toString() : null,
+      imagemUrl: data.imagemUrl || null,
     });
     return { success: true };
   } catch (error) {
@@ -65,6 +67,7 @@ export async function updateVehicle(
     alturaUtil: number;
     capacidadeKg?: number;
     consumoMedio?: number;
+    imagemUrl?: string | null;
   }>
 ) {
   try {
@@ -76,6 +79,7 @@ export async function updateVehicle(
     if (data.alturaUtil) updateData.alturaUtil = data.alturaUtil.toString();
     if (data.capacidadeKg) updateData.capacidadeKg = data.capacidadeKg.toString();
     if (data.consumoMedio !== undefined) updateData.consumoMedio = data.consumoMedio ? data.consumoMedio.toString() : null;
+    if (data.imagemUrl !== undefined) updateData.imagemUrl = data.imagemUrl;
 
     await db
       .update(vehicles)

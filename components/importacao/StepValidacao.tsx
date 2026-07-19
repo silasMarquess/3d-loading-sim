@@ -364,7 +364,7 @@ export function StepValidacao({
           </p>
           <div className="flex items-center gap-3">
             {filtro !== "todos" && (
-              <button onClick={() => { setFiltro("todos"); setPagina(1); }} className="text-xs text-orange-600 hover:underline">
+              <button onClick={() => { setFiltro("todos"); setPagina(1); }} className="text-xs text-primary hover:underline">
                 Mostrar todas
               </button>
             )}
@@ -558,7 +558,7 @@ export function StepValidacao({
         <Button
           onClick={() => onNext(linhasValidas)}
           disabled={todasInvalidas}
-          className="bg-orange-600 hover:bg-orange-700 text-white px-8"
+          className="bg-primary hover:bg-primary/90 text-white px-8"
         >
           Próximo: Confirmar e Importar →
         </Button>

@@ -164,7 +164,7 @@ export function StepDePara({
           variant="outline"
           size="sm"
           onClick={handleAutoDetect}
-          className="flex items-center gap-2 border-orange-300 text-orange-600 hover:bg-orange-50"
+          className="flex items-center gap-2 border-primary/30 text-primary hover:bg-primary/5"
         >
           <Zap className="size-4" />
           Detectar automaticamente
@@ -175,7 +175,7 @@ export function StepDePara({
       <div className="flex items-center gap-3 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700">
         <div className="flex-1 bg-zinc-200 dark:bg-zinc-700 rounded-full h-2">
           <div
-            className="bg-orange-500 h-2 rounded-full transition-all duration-500"
+            className="bg-primary/50 h-2 rounded-full transition-all duration-500"
             style={{ width: `${(mappedCount / campos.length) * 100}%` }}
           />
         </div>
@@ -495,7 +495,7 @@ export function StepDePara({
                   : isMapped
                   ? "border-green-200 dark:border-green-800 bg-green-50/50 dark:bg-green-950/10"
                   : campo.required
-                  ? "border-orange-200 dark:border-orange-900 bg-orange-50/30 dark:bg-orange-950/10"
+                  ? "border-primary/20 dark:border-primary/90 bg-primary/5/30 dark:bg-orange-950/10"
                   : "border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900"
               )}
             >
@@ -504,7 +504,7 @@ export function StepDePara({
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="text-sm font-medium text-zinc-800 dark:text-zinc-200">{campo.label}</span>
                   {campo.required && !isExtraido && (
-                    <span className="text-[10px] font-bold text-orange-500 bg-orange-100 dark:bg-orange-900/40 px-1.5 py-0.5 rounded-full">
+                    <span className="text-[10px] font-bold text-primary/50 bg-primary/10 dark:bg-primary/90/40 px-1.5 py-0.5 rounded-full">
                       obrigatório
                     </span>
                   )}
@@ -540,7 +540,7 @@ export function StepDePara({
                       value={selected}
                       onChange={(e) => onMapeamentoChange({ ...mapeamento, [campo.key]: e.target.value })}
                       className={cn(
-                        "w-full appearance-none rounded-lg border px-3 py-2 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 transition-all",
+                        "w-full appearance-none rounded-lg border px-3 py-2 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all",
                         isMapped
                           ? "border-green-300 dark:border-green-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200"
                           : "border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-zinc-500"
@@ -579,7 +579,7 @@ export function StepDePara({
         <Button
           onClick={onNext}
           disabled={requiredMissing.length > 0}
-          className="bg-orange-600 hover:bg-orange-700 text-white px-8"
+          className="bg-primary hover:bg-primary/90 text-white px-8"
         >
           Próximo: Validar Dados →
         </Button>

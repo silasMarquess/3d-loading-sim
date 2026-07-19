@@ -72,7 +72,7 @@ export function LoadingSequencePanel({ packed, unfit, vehicleCapacityKg }: Loadi
       <div className="px-4 py-3 border-b bg-zinc-50 dark:bg-zinc-800/60">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold flex items-center gap-2">
-            <Package className="size-4 text-orange-500" />
+            <Package className="size-4 text-primary/50" />
             Roteiro de Carregamento
           </h3>
           <span className="text-xs text-zinc-500">

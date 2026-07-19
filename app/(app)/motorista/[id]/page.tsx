@@ -94,7 +94,7 @@ export default function MotoristaNavigationPage() {
   if (loading) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-zinc-900 text-white">
-        <Activity className="h-10 w-10 animate-spin text-orange-500" />
+        <Activity className="h-10 w-10 animate-spin text-primary/50" />
       </div>
     );
   }
@@ -118,7 +118,7 @@ export default function MotoristaNavigationPage() {
             <Button 
               onClick={handleStartRoute} 
               disabled={actionLoading}
-              className="w-full py-8 text-xl font-bold bg-orange-500 hover:bg-orange-600 rounded-2xl shadow-lg shadow-orange-500/20 text-white"
+              className="w-full py-8 text-xl font-bold bg-primary/50 hover:bg-primary rounded-2xl shadow-lg shadow-primary/50/20 text-white"
             >
               {actionLoading ? <Activity className="animate-spin w-8 h-8" /> : "INICIAR ROTA"}
             </Button>
@@ -158,7 +158,7 @@ export default function MotoristaNavigationPage() {
       {/* Header Fixo */}
       <div className="bg-zinc-900 text-white p-5 shrink-0 flex items-center justify-between shadow-md relative z-10">
         <div className="flex items-center gap-3">
-          <div className="bg-orange-500 text-white font-bold px-3 py-1.5 rounded-lg text-sm">
+          <div className="bg-primary/50 text-white font-bold px-3 py-1.5 rounded-lg text-sm">
             {completedStopsCount + 1} / {totalStopsCount}
           </div>
           <div>
@@ -166,15 +166,15 @@ export default function MotoristaNavigationPage() {
             <p className="font-semibold text-sm truncate max-w-[200px]">{nextStop.nome}</p>
           </div>
         </div>
-        <Navigation className="w-6 h-6 text-orange-500" />
+        <Navigation className="w-6 h-6 text-primary/50" />
       </div>
 
       {/* Main Content (Scrollable) */}
       <div className="flex-1 overflow-y-auto p-4 pb-32">
         <div className="bg-white border rounded-3xl shadow-sm p-6 space-y-6">
           <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-full bg-orange-100 flex items-center justify-center shrink-0">
-              <MapPin className="w-6 h-6 text-orange-600" />
+            <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+              <MapPin className="w-6 h-6 text-primary" />
             </div>
             <div>
               <h2 className="text-2xl font-bold text-zinc-900 leading-tight">{nextStop.nome}</h2>
@@ -184,7 +184,7 @@ export default function MotoristaNavigationPage() {
 
           <div className="bg-zinc-50 rounded-2xl p-4 border border-zinc-100">
             <h3 className="font-bold text-zinc-900 flex items-center gap-2 mb-3">
-              <Package className="w-5 h-5 text-orange-500" />
+              <Package className="w-5 h-5 text-primary/50" />
               O que descarregar ({totalVolumeToUnload} vols)
             </h3>
             
@@ -200,7 +200,7 @@ export default function MotoristaNavigationPage() {
                         <p className="text-[10px] font-mono text-zinc-500 mt-0.5">REF: {item.produto.sku}</p>
                       )}
                     </div>
-                    <div className="shrink-0 bg-orange-100 text-orange-800 font-black text-lg px-3 py-1 rounded-lg border border-orange-200">
+                    <div className="shrink-0 bg-primary/10 text-primary/90 font-black text-lg px-3 py-1 rounded-lg border border-primary/20">
                       {item.quantidade}x
                     </div>
                   </div>

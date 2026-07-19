@@ -166,10 +166,10 @@ export default function VehicleDetailsPage({ params }: { params: Promise<{ id: s
           <p className="text-xs text-zinc-500">Peso máximo</p>
         </div>
         <div className="border rounded-xl p-4 bg-white dark:bg-zinc-900 shadow-sm flex-1 min-w-[200px]">
-          <div className="flex items-center gap-2 text-orange-600 mb-1">
+          <div className="flex items-center gap-2 text-primary mb-1">
             <span className="text-xs font-medium">Volume Total</span>
           </div>
-          <p className="text-xl font-bold text-orange-600">{volume} m³</p>
+          <p className="text-xl font-bold text-primary">{volume} m³</p>
         </div>
       </div>
 

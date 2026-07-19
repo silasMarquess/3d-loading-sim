@@ -13,6 +13,8 @@ export async function getEmpresaPerfil() {
     .select({
       lat: empresas.lat,
       lng: empresas.lng,
+      corPrimaria: empresas.corPrimaria,
+      logoUrl: empresas.logoUrl,
     })
     .from(empresas)
     .where(eq(empresas.id, session.empresaId))
@@ -30,6 +32,21 @@ export async function updateEmpresaCoordinates(lat: number, lng: number) {
     .set({
       lat: lat.toString(), // o drizzle mapeia decimal como string às vezes, depende. O schema usa "numeric"
       lng: lng.toString(),
+    })
+    .where(eq(empresas.id, session.empresaId));
+
+  return true;
+}
+
+export async function updateEmpresaConfig(data: { corPrimaria?: string; logoUrl?: string }) {
+  const session = await getSession();
+  if (!session?.empresaId) throw new Error("Não autorizado");
+
+  await db
+    .update(empresas)
+    .set({
+      ...(data.corPrimaria !== undefined && { corPrimaria: data.corPrimaria }),
+      ...(data.logoUrl !== undefined && { logoUrl: data.logoUrl }),
     })
     .where(eq(empresas.id, session.empresaId));
 

@@ -166,7 +166,7 @@ export default function CarregamentoDetailsPage() {
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center bg-zinc-50">
-        <Activity className="h-8 w-8 animate-spin text-orange-500" />
+        <Activity className="h-8 w-8 animate-spin text-primary/50" />
       </div>
     );
   }
@@ -226,7 +226,7 @@ export default function CarregamentoDetailsPage() {
           <Button 
             onClick={handleOpen3D} 
             disabled={isCalculating3D || routeClients.length === 0}
-            className="bg-orange-600 hover:bg-orange-700 text-white font-medium shadow-sm flex items-center gap-2 disabled:bg-zinc-200 disabled:text-zinc-500"
+            className="bg-primary hover:bg-primary/90 text-white font-medium shadow-sm flex items-center gap-2 disabled:bg-zinc-200 disabled:text-zinc-500"
           >
             {isCalculating3D ? <Activity className="h-4 w-4 animate-spin" /> : <Cuboid className="h-4 w-4" />}
             Ver Cubagem 3D
@@ -242,7 +242,7 @@ export default function CarregamentoDetailsPage() {
             
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 shrink-0">
               <div className="bg-white p-5 rounded-2xl border shadow-sm flex items-center gap-4">
-                <div className="h-10 w-10 rounded-full bg-orange-100 flex items-center justify-center text-orange-600">
+                <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center text-primary">
                   <Calendar className="h-5 w-5" />
                 </div>
                 <div>
@@ -278,7 +278,7 @@ export default function CarregamentoDetailsPage() {
             <div className="bg-white border rounded-2xl shadow-sm overflow-hidden flex flex-col flex-1 min-h-[400px]">
               <div className="p-4 border-b bg-zinc-50/50 flex justify-between items-center shrink-0">
                 <h3 className="font-semibold text-zinc-900 flex items-center gap-2">
-                  <MapIcon className="h-4 w-4 text-orange-500" /> Rota Traçada
+                  <MapIcon className="h-4 w-4 text-primary/50" /> Rota Traçada
                 </h3>
               </div>
               <div className="flex-1 relative bg-zinc-100 min-h-0">
@@ -303,7 +303,7 @@ export default function CarregamentoDetailsPage() {
           <div className="w-full lg:w-[400px] xl:w-[450px] bg-white border rounded-2xl shadow-sm overflow-hidden flex flex-col shrink-0 h-full">
             <div className="p-4 border-b bg-zinc-50/50 shrink-0">
               <h3 className="font-semibold text-zinc-900 flex items-center gap-2">
-                <Package className="h-4 w-4 text-orange-500" /> 
+                <Package className="h-4 w-4 text-primary/50" /> 
                 Ordem de Descarga ({clientStops.length} Paradas)
               </h3>
             </div>
@@ -316,12 +316,12 @@ export default function CarregamentoDetailsPage() {
                 
                 return (
                   <div key={stop.id} className="relative pl-6 border-l-2 border-zinc-200 last:border-transparent pb-6 last:pb-0">
-                    <div className="absolute -left-[9px] top-0 h-4 w-4 rounded-full bg-white border-2 border-orange-500"></div>
+                    <div className="absolute -left-[9px] top-0 h-4 w-4 rounded-full bg-white border-2 border-primary/50"></div>
                     
                     <div className="-mt-1.5">
                       <div className="flex items-start justify-between mb-2">
                         <div>
-                          <p className="text-xs font-bold text-orange-600 mb-0.5">Parada {index + 1}</p>
+                          <p className="text-xs font-bold text-primary mb-0.5">Parada {index + 1}</p>
                           <h4 className="font-semibold text-zinc-900">{stop.nome}</h4>
                         </div>
                         <div className="text-right">

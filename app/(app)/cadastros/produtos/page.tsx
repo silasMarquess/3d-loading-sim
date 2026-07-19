@@ -108,9 +108,9 @@ function StatCard({
 // ─── Chip de filtro ativo ──────────────────────────────────────────────────────
 function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 text-xs px-3 py-1 font-medium">
+    <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 dark:bg-primary/90/30 text-primary/90 dark:text-primary/30 text-xs px-3 py-1 font-medium">
       {label}
-      <button onClick={onRemove} className="ml-1 hover:text-orange-900 dark:hover:text-orange-100">
+      <button onClick={onRemove} className="ml-1 hover:text-primary/90 dark:hover:text-primary/10">
         <X className="size-3" />
       </button>
     </span>
@@ -245,7 +245,7 @@ export default function ProdutosPage() {
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
-            className="border-orange-300 text-orange-600 hover:bg-orange-50"
+            className="border-primary/30 text-primary hover:bg-primary/5"
             onClick={() => router.push("/importacao?entidade=produtos")}
           >
             <FileSpreadsheet className="size-4 mr-2" />
@@ -256,7 +256,7 @@ export default function ProdutosPage() {
             setOpen(v)
             if (!v) { setEditingProduct(null); reset() }
           }}>
-            <DialogTrigger render={<Button className="bg-orange-600 hover:bg-orange-700 text-white" />}>
+            <DialogTrigger render={<Button className="bg-primary hover:bg-primary/90 text-white" />}>
               <Plus className="size-4 mr-2" /> Novo Produto
             </DialogTrigger>
             <DialogContent className="sm:max-w-[700px] w-[95vw] max-h-[90vh] overflow-y-auto">
@@ -279,7 +279,7 @@ export default function ProdutosPage() {
                 
                 <div>
                   <label className="flex items-center gap-2 text-sm font-medium mb-3 cursor-pointer">
-                    <input type="checkbox" className="w-4 h-4 rounded border-zinc-300 text-orange-600 focus:ring-orange-600" {...register("isKit")} />
+                    <input type="checkbox" className="w-4 h-4 rounded border-zinc-300 text-primary focus:ring-primary" {...register("isKit")} />
                     Este produto possui múltiplos volumes (Kit / Conjunto)
                   </label>
                 </div>
@@ -346,7 +346,7 @@ export default function ProdutosPage() {
 
                 <div className="flex justify-end gap-2 pt-2">
                   <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
-                  <Button type="submit" disabled={isSaving} className="bg-orange-600 hover:bg-orange-700 text-white">
+                  <Button type="submit" disabled={isSaving} className="bg-primary hover:bg-primary/90 text-white">
                     {isSaving ? "Salvando..." : (editingProduct ? "Salvar Alterações" : "Salvar Produto")}
                   </Button>
                 </div>
@@ -361,7 +361,7 @@ export default function ProdutosPage() {
         <StatCard
           icon={Package} label="Total de Produtos" value={stats.total}
           sub={`${filtered.length} exibidos`}
-          color="bg-orange-50 text-orange-600 dark:bg-orange-900/20 dark:text-orange-400"
+          color="bg-primary/5 text-primary dark:bg-primary/90/20 dark:text-primary/40"
         />
         <StatCard
           icon={Tag} label="Com SKU" value={stats.comSku}
@@ -390,7 +390,7 @@ export default function ProdutosPage() {
               value={filtros.texto}
               onChange={(e) => setFiltros((f) => ({ ...f, texto: e.target.value }))}
               placeholder="Buscar por descrição ou SKU..."
-              className="w-full h-10 pl-9 pr-4 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-orange-400"
+              className="w-full h-10 pl-9 pr-4 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-primary/40"
             />
           </div>
 
@@ -399,7 +399,7 @@ export default function ProdutosPage() {
             className={cn(
               "h-10 px-4 rounded-lg border text-sm font-medium flex items-center gap-2 transition-colors",
               showFiltrosAvancados
-                ? "bg-orange-600 border-orange-600 text-white"
+                ? "bg-primary border-primary text-white"
                 : "border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"
             )}
           >
@@ -431,7 +431,7 @@ export default function ProdutosPage() {
                 type="number" min={0} value={filtros.alturaMin}
                 onChange={(e) => setFiltros((f) => ({ ...f, alturaMin: e.target.value }))}
                 placeholder="0"
-                className="w-full h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
+                className="w-full h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
               />
             </div>
             <div>
@@ -440,7 +440,7 @@ export default function ProdutosPage() {
                 type="number" min={0} value={filtros.alturaMax}
                 onChange={(e) => setFiltros((f) => ({ ...f, alturaMax: e.target.value }))}
                 placeholder="∞"
-                className="w-full h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
+                className="w-full h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
               />
             </div>
             <div>
@@ -449,7 +449,7 @@ export default function ProdutosPage() {
                 type="number" min={0} step="0.1" value={filtros.pesoMin}
                 onChange={(e) => setFiltros((f) => ({ ...f, pesoMin: e.target.value }))}
                 placeholder="0"
-                className="w-full h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
+                className="w-full h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
               />
             </div>
             <div>
@@ -458,7 +458,7 @@ export default function ProdutosPage() {
                 type="number" min={0} step="0.1" value={filtros.pesoMax}
                 onChange={(e) => setFiltros((f) => ({ ...f, pesoMax: e.target.value }))}
                 placeholder="∞"
-                className="w-full h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
+                className="w-full h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
               />
             </div>
             <div className="col-span-2 md:col-span-4 flex items-center gap-2">
@@ -494,7 +494,7 @@ export default function ProdutosPage() {
           <Box className="size-12 text-zinc-300 dark:text-zinc-600 mb-4" />
           <p className="font-semibold text-zinc-500 dark:text-zinc-400">Nenhum produto encontrado</p>
           {hasFilters && (
-            <button onClick={() => setFiltros(FILTROS_VAZIOS)} className="mt-2 text-sm text-orange-500 hover:underline">
+            <button onClick={() => setFiltros(FILTROS_VAZIOS)} className="mt-2 text-sm text-primary/50 hover:underline">
               Limpar filtros
             </button>
           )}
@@ -504,11 +504,11 @@ export default function ProdutosPage() {
           {paginated.map((product) => (
             <div
               key={product.id}
-              className="group relative overflow-hidden rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6 shadow transition-all hover:shadow-lg hover:border-orange-300 dark:hover:border-orange-700"
+              className="group relative overflow-hidden rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6 shadow transition-all hover:shadow-lg hover:border-primary/30 dark:hover:border-primary/90"
             >
               {/* Ícone + nome */}
               <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 dark:bg-orange-900/20 dark:text-orange-400">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/5 text-primary dark:bg-primary/90/20 dark:text-primary/40">
                   <Box className="size-5" />
                 </div>
                 <div className="flex-1 min-w-0">
@@ -525,7 +525,7 @@ export default function ProdutosPage() {
               {/* Dimensões */}
               {product.isKit ? (
                 <div className="mt-4 text-center text-xs border-t border-zinc-100 dark:border-zinc-800 pt-3 flex flex-col gap-1 items-center">
-                  <span className="inline-block text-orange-600 font-semibold bg-orange-100 dark:bg-orange-900/30 px-2 py-0.5 rounded-full mb-1">
+                  <span className="inline-block text-primary font-semibold bg-primary/10 dark:bg-primary/90/30 px-2 py-0.5 rounded-full mb-1">
                     Kit ({Array.isArray(product.kitVolumesJson) ? product.kitVolumesJson.length : 0} volumes)
                   </span>
                   {Array.isArray(product.kitVolumesJson) && product.kitVolumesJson.slice(0, 2).map((v: any, i: number) => (

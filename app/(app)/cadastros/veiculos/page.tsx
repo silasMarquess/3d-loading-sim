@@ -18,6 +18,7 @@ import {
 import { Truck, Plus, Pencil, Trash, Box, FileSpreadsheet } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { getVehicles, createVehicle, updateVehicle, deleteVehicle } from "@/lib/actions/vehicles"
+import { uploadVehicleImage } from "@/lib/actions/upload"
 
 // Schema de validação
 const vehicleSchema = z.object({
@@ -35,6 +36,7 @@ type VehicleFormData = z.infer<typeof vehicleSchema>
 
 interface Vehicle extends VehicleFormData {
   id: string;
+  imagemUrl?: string | null;
 }
 
 export default function VeiculosPage() {
@@ -43,6 +45,8 @@ export default function VeiculosPage() {
   const [editingVehicle, setEditingVehicle] = React.useState<Vehicle | null>(null)
   const [open, setOpen] = React.useState(false)
   const [currentPage, setCurrentPage] = React.useState(1)
+  const [imageFile, setImageFile] = React.useState<File | null>(null)
+  const [uploading, setUploading] = React.useState(false)
   const itemsPerPage = 10
 
   const {
@@ -66,6 +70,7 @@ export default function VeiculosPage() {
       alturaUtil: Number(v.alturaUtil),
       capacidadeKg: v.capacidadeKg ? Number(v.capacidadeKg) : undefined,
       consumoMedio: v.consumoMedio ? Number(v.consumoMedio) : undefined,
+      imagemUrl: v.imagemUrl,
     })));
   }, []);
 
@@ -74,8 +79,26 @@ export default function VeiculosPage() {
   }, [loadVehicles]);
 
   const onSubmit = async (data: VehicleFormData) => {
+    setUploading(true);
+    let imagemUrl = editingVehicle?.imagemUrl;
+
+    if (imageFile) {
+      const formData = new FormData();
+      formData.append("file", imageFile);
+      const result = await uploadVehicleImage(formData);
+      if (result.success && result.url) {
+        imagemUrl = result.url;
+      } else {
+        alert("Erro ao enviar imagem: " + result.error);
+        setUploading(false);
+        return;
+      }
+    }
+
+    const payload = { ...data, imagemUrl };
+
     if (editingVehicle) {
-      const res = await updateVehicle(editingVehicle.id, data);
+      const res = await updateVehicle(editingVehicle.id, payload);
       if (res.success) {
         alert("Veículo atualizado com sucesso!");
         loadVehicles();
@@ -83,7 +106,7 @@ export default function VeiculosPage() {
         alert("Erro ao atualizar veículo.");
       }
     } else {
-      const res = await createVehicle(data);
+      const res = await createVehicle(payload);
       if (res.success) {
         alert("Veículo cadastrado com sucesso!");
         loadVehicles();
@@ -93,6 +116,8 @@ export default function VeiculosPage() {
     }
     setOpen(false)
     setEditingVehicle(null)
+    setImageFile(null)
+    setUploading(false)
     reset()
   }
 
@@ -122,7 +147,7 @@ export default function VeiculosPage() {
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
-            className="border-orange-300 text-orange-600 hover:bg-orange-50"
+            className="border-primary/30 text-primary hover:bg-primary/5"
             onClick={() => router.push('/importacao?entidade=veiculos')}
           >
             <FileSpreadsheet className="size-4 mr-2" />
@@ -134,6 +159,7 @@ export default function VeiculosPage() {
           setOpen(isOpen)
           if (!isOpen) {
             setEditingVehicle(null)
+            setImageFile(null)
             reset({
               descricao: "",
               placa: "",
@@ -146,7 +172,7 @@ export default function VeiculosPage() {
             })
           }
         }}>
-          <DialogTrigger render={<Button className="bg-orange-600 hover:bg-orange-700 text-white" />}>
+          <DialogTrigger render={<Button className="bg-primary hover:bg-primary/90 text-white" />}>
             <Plus className="size-4 mr-2" /> Novo Veículo
           </DialogTrigger>
           <DialogContent className="sm:max-w-[500px]">
@@ -217,10 +243,20 @@ export default function VeiculosPage() {
                 </div>
               </div>
 
+              <div>
+                <label className="block text-sm font-medium mb-1">Imagem do Veículo</label>
+                <Input type="file" accept="image/*" onChange={(e) => {
+                  if (e.target.files?.[0]) setImageFile(e.target.files[0])
+                }} />
+                {editingVehicle?.imagemUrl && !imageFile && (
+                  <p className="text-xs text-zinc-500 mt-1">Imagem atual já enviada.</p>
+                )}
+              </div>
+
               <div className="flex justify-end gap-2 pt-4">
-                <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
-                <Button type="submit" className="bg-orange-600 hover:bg-orange-700 text-white">
-                  {editingVehicle ? "Salvar Alterações" : "Salvar Veículo"}
+                <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={uploading}>Cancelar</Button>
+                <Button type="submit" disabled={uploading} className="bg-primary hover:bg-primary/90 text-white">
+                  {uploading ? "Salvando..." : editingVehicle ? "Salvar Alterações" : "Salvar Veículo"}
                 </Button>
               </div>
             </form>
@@ -232,23 +268,30 @@ export default function VeiculosPage() {
       {/* Listagem em Cards */}
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {currentVehicles.map((vehicle) => (
-          <div key={vehicle.id} className="group relative overflow-hidden rounded-xl border bg-white p-6 transition-all hover:shadow-lg dark:bg-zinc-900">
-            <div className="flex items-center gap-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-orange-50 text-orange-600 dark:bg-orange-900/20 dark:text-orange-400">
-                <Truck className="size-6" />
+          <div key={vehicle.id} className="group relative overflow-hidden rounded-xl border bg-white p-6 transition-all hover:shadow-lg dark:bg-zinc-900 flex flex-col">
+            
+            {vehicle.imagemUrl ? (
+              <div className="w-full h-40 mb-4 rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={vehicle.imagemUrl} alt={vehicle.descricao} className="h-full w-full object-contain" />
               </div>
-              <div className="flex-1">
-                <h3 className="font-semibold text-zinc-900 dark:text-zinc-50">{vehicle.descricao}</h3>
-                <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                  Capacidade: {vehicle.capacidadeKg ? `${vehicle.capacidadeKg} kg` : "Não informada"}
-                </p>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Placa: {vehicle.placa || "N/D"} | RENAVAM: {vehicle.renavam || "N/D"} | Consumo: {vehicle.consumoMedio ? `${vehicle.consumoMedio} km/l` : "N/D"}
-                </p>
-                <p className="text-sm font-medium text-orange-600 dark:text-orange-400 mt-0.5">
-                  Volume Útil: {((vehicle.comprimentoUtil * vehicle.larguraUtil * vehicle.alturaUtil) / 1000000).toFixed(2)} m³
-                </p>
+            ) : (
+              <div className="w-full h-40 mb-4 rounded-xl overflow-hidden bg-primary/5 dark:bg-primary/90/20 flex items-center justify-center text-primary dark:text-primary/40 shrink-0">
+                <Truck className="size-12 opacity-50" />
               </div>
+            )}
+
+            <div className="flex-1">
+              <h3 className="font-semibold text-lg text-zinc-900 dark:text-zinc-50">{vehicle.descricao}</h3>
+              <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
+                Capacidade: <span className="font-medium text-zinc-700 dark:text-zinc-300">{vehicle.capacidadeKg ? `${vehicle.capacidadeKg} kg` : "Não informada"}</span>
+              </p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                Placa: {vehicle.placa || "N/D"} | RENAVAM: {vehicle.renavam || "N/D"} | Consumo: {vehicle.consumoMedio ? `${vehicle.consumoMedio} km/l` : "N/D"}
+              </p>
+              <p className="text-sm font-medium text-primary dark:text-primary/40 mt-2">
+                Volume Útil: {((vehicle.comprimentoUtil * vehicle.larguraUtil * vehicle.alturaUtil) / 1000000).toFixed(2)} m³
+              </p>
             </div>
             
             <div className="mt-4 grid grid-cols-3 gap-2 text-center text-sm border-t pt-4">
@@ -279,7 +322,7 @@ export default function VeiculosPage() {
                 <Pencil className="size-4 mr-2 text-zinc-500" />
                 Editar
               </Button>
-              <Button render={<Link href={`/cadastros/veiculos/${vehicle.id}`} />} className="w-1/2 bg-orange-600 hover:bg-orange-700 text-white">
+              <Button render={<Link href={`/cadastros/veiculos/${vehicle.id}`} />} className="w-1/2 bg-primary hover:bg-primary/90 text-white">
                 <Box className="size-4 mr-2" />
                 Ver 3D
               </Button>

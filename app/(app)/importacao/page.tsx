@@ -64,7 +64,7 @@ export default function ImportacaoPage() {
       <div className="max-w-4xl mx-auto px-6 py-8 space-y-8">
         {/* Header */}
         <div className="flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-orange-100 dark:bg-orange-900/30 text-orange-600">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 dark:bg-primary/90/30 text-primary">
             <FileSpreadsheet className="size-6" />
           </div>
           <div>
@@ -82,7 +82,7 @@ export default function ImportacaoPage() {
           {/* Linha de conexão */}
           <div className="absolute top-5 left-0 right-0 h-0.5 bg-zinc-200 dark:bg-zinc-700 mx-[calc(12.5%+8px)]" />
           <div
-            className="absolute top-5 left-0 h-0.5 bg-orange-500 transition-all duration-500 mx-[calc(12.5%+8px)]"
+            className="absolute top-5 left-0 h-0.5 bg-primary/50 transition-all duration-500 mx-[calc(12.5%+8px)]"
             style={{ right: `calc(${(4 - step) * 25}% + 8px)` }}
           />
 
@@ -95,9 +95,9 @@ export default function ImportacaoPage() {
                   <div className={cn(
                     "z-10 flex size-10 items-center justify-center rounded-full border-2 font-bold text-sm transition-all duration-300",
                     isCompleted
-                      ? "border-orange-500 bg-orange-500 text-white"
+                      ? "border-primary/50 bg-primary/50 text-white"
                       : isActive
-                      ? "border-orange-500 bg-white dark:bg-zinc-900 text-orange-600 shadow-[0_0_0_4px_rgba(234,88,12,0.15)]"
+                      ? "border-primary/50 bg-white dark:bg-zinc-900 text-primary shadow-[0_0_0_4px_rgba(234,88,12,0.15)]"
                       : "border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-zinc-400"
                   )}>
                     {isCompleted ? "✓" : s.id}
@@ -105,7 +105,7 @@ export default function ImportacaoPage() {
                   <div className="text-center">
                     <p className={cn(
                       "text-xs font-semibold",
-                      isActive ? "text-orange-600" : isCompleted ? "text-zinc-600 dark:text-zinc-400" : "text-zinc-400"
+                      isActive ? "text-primary" : isCompleted ? "text-zinc-600 dark:text-zinc-400" : "text-zinc-400"
                     )}>
                       {s.label}
                     </p>

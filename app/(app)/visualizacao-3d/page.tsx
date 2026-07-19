@@ -16,7 +16,7 @@ const CLIENT_COLORS = [
   "#06b6d4", // cyan-500
   "#eab308", // yellow-500
   "#14b8a6", // teal-500
-  "#f97316", // orange-500
+  "#f97316", // primary/50
   "#a855f7", // purple-500
   "#10b981", // emerald-500
 ];
@@ -573,13 +573,13 @@ export default function TruckViewer3DPage() {
         <div className="flex items-center gap-3 shrink-0">
           <div className="flex bg-zinc-950 p-1 rounded-lg border border-zinc-800">
             <button
-              className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${colorMode === "client" ? "bg-orange-600 text-white shadow-sm" : "text-zinc-400 hover:text-white hover:bg-zinc-800"}`}
+              className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${colorMode === "client" ? "bg-primary text-white shadow-sm" : "text-zinc-400 hover:text-white hover:bg-zinc-800"}`}
               onClick={() => setColorMode("client")}
             >
               Por Cliente
             </button>
             <button
-              className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${colorMode === "zone" ? "bg-orange-600 text-white shadow-sm" : "text-zinc-400 hover:text-white hover:bg-zinc-800"}`}
+              className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${colorMode === "zone" ? "bg-primary text-white shadow-sm" : "text-zinc-400 hover:text-white hover:bg-zinc-800"}`}
               onClick={() => setColorMode("zone")}
             >
               Por Zona
@@ -588,7 +588,7 @@ export default function TruckViewer3DPage() {
 
           <a
             href="/carregamentos/novo"
-            className="flex items-center gap-2 bg-orange-600 hover:bg-orange-500 active:scale-95 text-white text-xs font-bold px-4 py-2 rounded-lg transition-all cursor-pointer whitespace-nowrap shadow-md"
+            className="flex items-center gap-2 bg-primary hover:bg-primary/50 active:scale-95 text-white text-xs font-bold px-4 py-2 rounded-lg transition-all cursor-pointer whitespace-nowrap shadow-md"
           >
             ↩ Regerar Cubagem
           </a>
@@ -604,7 +604,7 @@ export default function TruckViewer3DPage() {
           {/* Specs */}
           <div className="px-5 py-5 border-b border-zinc-800/60">
             <p className="text-zinc-500 text-[10px] font-bold uppercase tracking-widest mb-3 flex items-center gap-1.5">
-              <Info className="size-3.5 text-orange-500" /> Dimensões do Baú
+              <Info className="size-3.5 text-primary/50" /> Dimensões do Baú
             </p>
             <div className="grid grid-cols-3 gap-2">
               {[{ label: "Comprimento", value: `${vD} cm` }, { label: "Largura", value: `${vW} cm` }, { label: "Altura", value: `${vH} cm` }].map((d) => (
@@ -634,7 +634,7 @@ export default function TruckViewer3DPage() {
                 <a
                   href="/cadastros/produtos"
                   target="_blank"
-                  className="text-[10px] text-orange-400 hover:text-orange-300 underline underline-offset-2 whitespace-nowrap"
+                  className="text-[10px] text-primary/40 hover:text-primary/30 underline underline-offset-2 whitespace-nowrap"
                 >
                   Ver catálogo →
                 </a>
@@ -687,7 +687,7 @@ export default function TruckViewer3DPage() {
                           <p className="text-zinc-100 font-bold text-sm leading-snug truncate">{stat.nome}</p>
                           <div className="flex items-center gap-2 mt-1">
                             <span className="bg-zinc-800 text-zinc-400 text-[10px] font-bold px-1.5 py-0.5 rounded">Parada {stat.stopId}</span>
-                            <span className="text-orange-400 text-[10px] font-semibold">{stat.volumePackedM3.toFixed(2)} m³</span>
+                            <span className="text-primary/40 text-[10px] font-semibold">{stat.volumePackedM3.toFixed(2)} m³</span>
                           </div>
                         </div>
                       </div>

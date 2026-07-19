@@ -126,7 +126,7 @@ export default function ClienteDetalhesPage() {
 
       <div className="bg-white dark:bg-zinc-900 p-6 rounded-xl border shadow-sm relative group">
         <div className="flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-orange-50 text-orange-600 dark:bg-orange-900/20 dark:text-orange-400">
+          <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary/5 text-primary dark:bg-primary/90/20 dark:text-primary/40">
             <User className="size-6" />
           </div>
           <div className="flex-1">
@@ -277,7 +277,7 @@ export default function ClienteDetalhesPage() {
               </Button>
               <Button
                 type="submit"
-                className="bg-orange-600 hover:bg-orange-700 text-white"
+                className="bg-primary hover:bg-primary/90 text-white"
               >
                 Salvar Alterações
               </Button>

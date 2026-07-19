@@ -28,7 +28,7 @@ export function MainLayout({ children }: { children: React.ReactNode }) {
               <DropdownMenuTrigger render={<button className="outline-none cursor-pointer" />}>
                 <Avatar>
                   <AvatarImage src="" />
-                  <AvatarFallback className="bg-orange-600 text-white font-bold">S</AvatarFallback>
+                  <AvatarFallback className="bg-primary text-white font-bold">S</AvatarFallback>
                 </Avatar>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">

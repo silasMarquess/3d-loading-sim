@@ -33,11 +33,11 @@ function StepIndicator({ step, current, steps }: { step: number; current: number
     <div className="flex items-center gap-2">
       <div className={cn(
         "w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all",
-        done ? "bg-orange-500 text-white" : active ? "bg-orange-100 text-orange-600 border-2 border-orange-500" : "bg-zinc-100 text-zinc-400"
+        done ? "bg-primary/50 text-white" : active ? "bg-primary/10 text-primary border-2 border-primary/50" : "bg-zinc-100 text-zinc-400"
       )}>
         {done ? <CheckCircle2 className="size-4" /> : step + 1}
       </div>
-      <span className={cn("text-sm font-medium hidden sm:block", active ? "text-orange-600" : done ? "text-zinc-700" : "text-zinc-400")}>
+      <span className={cn("text-sm font-medium hidden sm:block", active ? "text-primary" : done ? "text-zinc-700" : "text-zinc-400")}>
         {steps[step]}
       </span>
     </div>
@@ -49,7 +49,7 @@ function FieldSelect({ label, value, onChange, options, required }: { label: str
     <div>
       <label className="block text-xs font-semibold text-zinc-600 mb-1">{label}{required && <span className="text-red-400 ml-1">*</span>}</label>
       <select value={value} onChange={e => onChange(e.target.value)}
-        className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800 focus:outline-none focus:ring-2 focus:ring-orange-400">
+        className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800 focus:outline-none focus:ring-2 focus:ring-primary/40">
         <option value="">— selecionar —</option>
         {options.map(o => <option key={o} value={o}>{o}</option>)}
       </select>
@@ -223,7 +223,7 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
           <div className="flex items-center justify-between mb-8">
           <div>
             <h1 className="text-2xl font-bold text-zinc-900 flex items-center gap-2">
-              <Plug className="size-6 text-orange-500" />
+              <Plug className="size-6 text-primary/50" />
               {connectionId ? "Editar Conexão ERP" : "Nova Conexão ERP"}
             </h1>
             <p className="text-zinc-500 text-sm mt-1">{connectionId ? "Modifique as credenciais ou o mapeamento da conexão." : "Siga os passos para conectar seu banco de dados."}</p>
@@ -235,7 +235,7 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
           {STEPS.map((_, i) => (
             <React.Fragment key={i}>
               <StepIndicator step={i} current={step} steps={STEPS} />
-              {i < STEPS.length - 1 && <div className={cn("flex-1 h-0.5 rounded", step > i ? "bg-orange-400" : "bg-zinc-200")} />}
+              {i < STEPS.length - 1 && <div className={cn("flex-1 h-0.5 rounded", step > i ? "bg-primary/40" : "bg-zinc-200")} />}
             </React.Fragment>
           ))}
         </div>
@@ -244,14 +244,14 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
 
           {step === 0 && (
             <div className="space-y-5">
-              <div className="flex items-center gap-2 mb-4"><Server className="size-5 text-orange-500" /><h2 className="font-bold text-zinc-800">Credenciais do Banco</h2></div>
+              <div className="flex items-center gap-2 mb-4"><Server className="size-5 text-primary/50" /><h2 className="font-bold text-zinc-800">Credenciais do Banco</h2></div>
               <div>
                 <label className="block text-xs font-semibold text-zinc-600 mb-2">Tipo de Banco *</label>
                 <div className="grid grid-cols-5 gap-2">
                   {BANCOS.map(b => (
                     <button key={b.value} onClick={() => setCreds(c => ({ ...c, tipoBanco: b.value, porta: b.porta }))}
                       className={cn("flex flex-col items-center gap-1 p-3 rounded-xl border-2 text-xs font-medium transition-all",
-                        creds.tipoBanco === b.value ? "border-orange-500 bg-orange-50 text-orange-700" : "border-zinc-200 hover:border-zinc-300 text-zinc-600")}>
+                        creds.tipoBanco === b.value ? "border-primary/50 bg-primary/5 text-primary/90" : "border-zinc-200 hover:border-zinc-300 text-zinc-600")}>
                       <span className="text-xl">{b.icon}</span>{b.label}
                     </button>
                   ))}
@@ -271,7 +271,7 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
                 </div>
               </div>
               <Button onClick={handleTest} disabled={loading || !creds.host || !creds.database || !creds.usuario || !creds.senha}
-                style={{ backgroundColor: '#f97316', color: 'white' }} className="w-full hover:bg-orange-600">
+                style={{ backgroundColor: '#f97316', color: 'white' }} className="w-full hover:bg-primary">
                 {loading ? <><Loader2 className="size-4 mr-2 animate-spin" />Testando...</> : <><Play className="size-4 mr-2" />Testar Conexão</>}
               </Button>
               {testStatus === "ok" && <div className="flex items-center gap-2 text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg p-3"><CheckCircle2 className="size-4 shrink-0" />{testMsg}</div>}
@@ -283,22 +283,22 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
           {step === 1 && (
             <div className="space-y-4">
               <div className="flex items-center gap-2 mb-4">
-                {entidade === "pedidos" ? <Table2 className="size-5 text-orange-500" /> : <Database className="size-5 text-orange-500" />}
+                {entidade === "pedidos" ? <Table2 className="size-5 text-primary/50" /> : <Database className="size-5 text-primary/50" />}
                 <h2 className="font-bold text-zinc-800">
                   {entidade === "pedidos" ? "Mapeamento de Dados (Pedidos)" : `Query SQL (${entidade === "clientes" ? "Clientes" : "Produtos"})`}
                 </h2>
               </div>
               
               <div className="flex gap-2 mb-4">
-                <button onClick={() => { setEntidade("pedidos"); }} className={cn("px-4 py-2 text-sm font-semibold rounded-lg border-2", entidade === "pedidos" ? "border-orange-500 bg-orange-50 text-orange-700" : "border-zinc-200 text-zinc-600 hover:border-zinc-300 transition-all")}>📦 Pedidos</button>
-                <button onClick={() => { setEntidade("clientes"); setModo("sql"); }} className={cn("px-4 py-2 text-sm font-semibold rounded-lg border-2", entidade === "clientes" ? "border-orange-500 bg-orange-50 text-orange-700" : "border-zinc-200 text-zinc-600 hover:border-zinc-300 transition-all")}>👥 Clientes</button>
-                <button onClick={() => { setEntidade("produtos"); setModo("sql"); }} className={cn("px-4 py-2 text-sm font-semibold rounded-lg border-2", entidade === "produtos" ? "border-orange-500 bg-orange-50 text-orange-700" : "border-zinc-200 text-zinc-600 hover:border-zinc-300 transition-all")}>🏷️ Produtos</button>
+                <button onClick={() => { setEntidade("pedidos"); }} className={cn("px-4 py-2 text-sm font-semibold rounded-lg border-2", entidade === "pedidos" ? "border-primary/50 bg-primary/5 text-primary/90" : "border-zinc-200 text-zinc-600 hover:border-zinc-300 transition-all")}>📦 Pedidos</button>
+                <button onClick={() => { setEntidade("clientes"); setModo("sql"); }} className={cn("px-4 py-2 text-sm font-semibold rounded-lg border-2", entidade === "clientes" ? "border-primary/50 bg-primary/5 text-primary/90" : "border-zinc-200 text-zinc-600 hover:border-zinc-300 transition-all")}>👥 Clientes</button>
+                <button onClick={() => { setEntidade("produtos"); setModo("sql"); }} className={cn("px-4 py-2 text-sm font-semibold rounded-lg border-2", entidade === "produtos" ? "border-primary/50 bg-primary/5 text-primary/90" : "border-zinc-200 text-zinc-600 hover:border-zinc-300 transition-all")}>🏷️ Produtos</button>
               </div>
 
               {entidade === "pedidos" && (
                 <div className="flex gap-4 mb-4 border-b border-zinc-200">
-                  <button onClick={() => setModo("visual")} className={cn("pb-2 px-2 text-sm font-bold border-b-2", modo === "visual" ? "border-orange-500 text-orange-600" : "border-transparent text-zinc-500")}>Mapeamento Visual</button>
-                  <button onClick={() => setModo("sql")} className={cn("pb-2 px-2 text-sm font-bold border-b-2", modo === "sql" ? "border-orange-500 text-orange-600" : "border-transparent text-zinc-500")}>Query SQL Livre</button>
+                  <button onClick={() => setModo("visual")} className={cn("pb-2 px-2 text-sm font-bold border-b-2", modo === "visual" ? "border-primary/50 text-primary" : "border-transparent text-zinc-500")}>Mapeamento Visual</button>
+                  <button onClick={() => setModo("sql")} className={cn("pb-2 px-2 text-sm font-bold border-b-2", modo === "sql" ? "border-primary/50 text-primary" : "border-transparent text-zinc-500")}>Query SQL Livre</button>
                 </div>
               )}
 
@@ -361,7 +361,7 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
                     value={queryLivre} 
                     onChange={e => setQueryLivre(e.target.value)} 
                     placeholder="Cole sua query customizada aqui..."
-                    className="w-full h-40 rounded-lg border border-zinc-200 bg-white shadow-inner p-3 text-sm text-zinc-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-400"
+                    className="w-full h-40 rounded-lg border border-zinc-200 bg-white shadow-inner p-3 text-sm text-zinc-800 font-mono focus:outline-none focus:ring-2 focus:ring-primary/40"
                   />
 
                   {/* Botão Preview */}
@@ -370,7 +370,7 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
                       variant="outline"
                       disabled={!queryLivre.trim() || previewLoading}
                       onClick={handlePreview}
-                      className="flex items-center gap-2 text-sm border-orange-300 text-orange-700 hover:bg-orange-50"
+                      className="flex items-center gap-2 text-sm border-primary/30 text-primary/90 hover:bg-primary/5"
                     >
                       {previewLoading ? <RefreshCw className="size-4 animate-spin" /> : <Eye className="size-4" />}
                       {previewLoading ? "Consultando..." : "Pré-visualizar Dados"}
@@ -426,7 +426,7 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
           {/* ── Passo 2: Tabela Itens (Apenas Pedidos) ── */}
           {entidade === "pedidos" && step === 2 && (
             <div className="space-y-4">
-              <div className="flex items-center gap-2 mb-4"><Table2 className="size-5 text-orange-500" /><h2 className="font-bold text-zinc-800">Tabela de Itens do Pedido</h2></div>
+              <div className="flex items-center gap-2 mb-4"><Table2 className="size-5 text-primary/50" /><h2 className="font-bold text-zinc-800">Tabela de Itens do Pedido</h2></div>
               <FieldSelect label="Qual tabela contém os itens?" value={itens.tabela} required onChange={v => { setItens(i => ({ ...i, tabela: v })); if (v) fetchColunas(v, "itens"); }} options={tabelas} />
               {itens.tabela && (
                 <div className="grid grid-cols-2 gap-4">
@@ -443,7 +443,7 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
           {/* ── Passo Final: Configuração ── */}
           {((entidade === "pedidos" && step === 3) || (entidade !== "pedidos" && step === 2)) && (
             <div className="space-y-5">
-              <div className="flex items-center gap-2 mb-4"><Settings2 className="size-5 text-orange-500" /><h2 className="font-bold text-zinc-800">Configuração da Sincronização</h2></div>
+              <div className="flex items-center gap-2 mb-4"><Settings2 className="size-5 text-primary/50" /><h2 className="font-bold text-zinc-800">Configuração da Sincronização</h2></div>
               <div><label className="block text-xs font-semibold text-zinc-600 mb-1">Nome da conexão *</label><Input value={cfg.nome} onChange={e => setCfg(c => ({ ...c, nome: e.target.value }))} placeholder={`ERP ${creds.tipoBanco} — ${creds.host}`} /></div>
               <div>
                 <label className="block text-xs font-semibold text-zinc-600 mb-1">Sincronizar a cada</label>
@@ -451,7 +451,7 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
                   {[5, 10, 15, 30, 60].map(m => (
                     <button key={m} onClick={() => setCfg(c => ({ ...c, interval: m }))}
                       className={cn("px-4 py-2 rounded-lg text-sm font-medium border-2 transition-all",
-                        cfg.interval === m ? "border-orange-500 bg-orange-50 text-orange-700" : "border-zinc-200 text-zinc-600 hover:border-zinc-300")}>
+                        cfg.interval === m ? "border-primary/50 bg-primary/5 text-primary/90" : "border-zinc-200 text-zinc-600 hover:border-zinc-300")}>
                       {m < 60 ? `${m} min` : "1 hora"}
                     </button>
                   ))}
@@ -461,7 +461,7 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
                 <label className="block text-xs font-semibold text-zinc-600 mb-2">Importar apenas pedidos com status</label>
                 <div className="flex gap-2 flex-wrap">
                   {cfg.filtroStatus.map(s => (
-                    <span key={s} className="flex items-center gap-1 bg-orange-100 text-orange-700 text-xs font-medium px-3 py-1 rounded-full">
+                    <span key={s} className="flex items-center gap-1 bg-primary/10 text-primary/90 text-xs font-medium px-3 py-1 rounded-full">
                       {s}<button onClick={() => setCfg(c => ({ ...c, filtroStatus: c.filtroStatus.filter(x => x !== s) }))} className="ml-1 hover:text-red-600">×</button>
                     </span>
                   ))}
@@ -474,9 +474,9 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
               </div>
 
               {entidade === "produtos" && (
-                <div className="border border-orange-200 bg-orange-50/50 p-4 rounded-xl space-y-4">
+                <div className="border border-primary/20 bg-primary/5/50 p-4 rounded-xl space-y-4">
                   <h3 className="text-sm font-semibold text-zinc-800 flex items-center gap-2">
-                    <Table2 className="size-4 text-orange-500" /> Tratamento de Dimensões
+                    <Table2 className="size-4 text-primary/50" /> Tratamento de Dimensões
                   </h3>
                   <label className="flex items-start gap-3">
                     <input type="checkbox" checked={extrairDimensoesDescricao} onChange={e => setExtrairDimensoesDescricao(e.target.checked)} className="mt-1" />
@@ -490,7 +490,7 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
                     <div className="pl-7">
                       <label className="block text-xs font-semibold text-zinc-600 mb-1">Qual a ordem esperada das medidas na descrição?</label>
                       <select value={ordemDimensoes} onChange={e => setOrdemDimensoes(e.target.value as any)}
-                        className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800 focus:outline-none focus:ring-2 focus:ring-orange-400">
+                        className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800 focus:outline-none focus:ring-2 focus:ring-primary/40">
                         <option value="CxLxA">Comprimento x Largura x Altura (CxLxA)</option>
                         <option value="LxCxA">Largura x Comprimento x Altura (LxCxA)</option>
                         <option value="AxLxC">Altura x Largura x Comprimento (AxLxC)</option>
@@ -522,7 +522,7 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
 
               {/* Preview do SQL */}
               <div className="rounded-xl bg-slate-900 border border-slate-800 p-4 space-y-2 text-sm text-slate-300 font-mono shadow-inner overflow-x-auto">
-                <div className="flex items-center gap-2 text-orange-400 font-sans font-semibold text-xs mb-2 uppercase tracking-wide">
+                <div className="flex items-center gap-2 text-primary/40 font-sans font-semibold text-xs mb-2 uppercase tracking-wide">
                   <Database className="size-4" /> Pré-visualização do SQL Final que será executado:
                 </div>
                 <pre className="text-[11px] whitespace-pre-wrap text-blue-200">{sqlPreview}</pre>
@@ -545,11 +545,11 @@ export function ConnectionEditor({ connectionId }: { connectionId?: string }) {
                   (step === 1 && (entidade !== "pedidos" || modo === "sql") && !queryLivre.trim()) ||
                   (step === 2 && entidade === "pedidos" && (!itens.tabela || !itens.fkPedido || !itens.colunaProdutoCodigo || !itens.colunaQuantidade))
                 }
-                style={{ backgroundColor: '#f97316', color: 'white' }} className="gap-2 hover:bg-orange-600">
+                style={{ backgroundColor: '#f97316', color: 'white' }} className="gap-2 hover:bg-primary">
                 Próximo <ChevronRight className="size-4" />
               </Button>
             ) : (
-              <Button onClick={handleSave} disabled={loading} style={{ backgroundColor: '#f97316', color: 'white' }} className="gap-2 hover:bg-orange-600">
+              <Button onClick={handleSave} disabled={loading} style={{ backgroundColor: '#f97316', color: 'white' }} className="gap-2 hover:bg-primary">
                 {loading ? <><Loader2 className="size-4 animate-spin" />Salvando...</> : <><CheckCircle2 className="size-4" />Salvar Conexão</>}
               </Button>
             )}

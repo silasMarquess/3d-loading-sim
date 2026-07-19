@@ -171,7 +171,7 @@ export function StepConfirmacao({
           </Button>
           <Button
             onClick={() => window.location.href = `/cadastros/${entidade}`}
-            className="bg-orange-600 hover:bg-orange-700 text-white"
+            className="bg-primary hover:bg-primary/90 text-white"
           >
             Ver {ENTIDADE_LABELS[entidade]}
             <ArrowRight className="size-4 ml-2" />
@@ -228,7 +228,7 @@ export function StepConfirmacao({
           </div>
           <div className="h-2 bg-zinc-200 dark:bg-zinc-700 rounded-full overflow-hidden">
             <div
-              className="h-full bg-orange-500 rounded-full transition-all duration-300"
+              className="h-full bg-primary/50 rounded-full transition-all duration-300"
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -250,7 +250,7 @@ export function StepConfirmacao({
         <Button
           onClick={handleImportar}
           disabled={loading}
-          className="bg-orange-600 hover:bg-orange-700 text-white px-8"
+          className="bg-primary hover:bg-primary/90 text-white px-8"
         >
           {loading ? (
             <>

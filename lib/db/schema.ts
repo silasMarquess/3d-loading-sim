@@ -76,6 +76,8 @@ export const empresas = pgTable("empresas", {
   estado: text("estado"),
   lat: decimal("lat"),
   lng: decimal("lng"),
+  corPrimaria: text("cor_primaria").default("#ea580c"),
+  logoUrl: text("logo_url"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -102,11 +104,14 @@ export const vehicles = pgTable(
       onDelete: "set null",
     }),
     descricao: text("descricao").notNull(),
+    placa: text("placa"),
+    renavam: text("renavam"),
     comprimentoUtil: decimal("comprimento_util").notNull(),
     larguraUtil: decimal("largura_util").notNull(),
     alturaUtil: decimal("altura_util").notNull(),
     capacidadeKg: decimal("capacidade_kg"),
     consumoMedio: decimal("consumo_medio"),
+    imagemUrl: text("imagem_url"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -249,6 +254,8 @@ export const pedidos = pgTable(
     statusErp: text("status_erp"),    // Status original no ERP
     status: statusPedidoEnum("status").notNull().default("pendente"),
     observacao: text("observacao"),
+    isSaldo: boolean("is_saldo").notNull().default(false), // Pedido gerado por saldo de cubagem
+    pedidoOrigemId: uuid("pedido_origem_id"), // FK para o pedido original (self-ref, definida abaixo via relations)
     dadosOriginaisJson: jsonb("dados_originais_json"), // Row completa do ERP (auditoria)
     errosJson: jsonb("erros_json"),                    // Erros de match
     importadoEm: timestamp("importado_em").notNull().defaultNow(),

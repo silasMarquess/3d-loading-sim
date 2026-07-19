@@ -7,7 +7,7 @@ const JWT_SECRET = new TextEncoder().encode(
 );
 
 // Rotas que NÃO precisam de autenticação
-const PUBLIC_PATHS = ["/login", "/cadastro", "/verificar-email", "/api/auth"];
+const PUBLIC_PATHS = ["/login", "/cadastro", "/verificar-email", "/api/auth", "/api/images"];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

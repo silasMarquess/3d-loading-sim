@@ -6,7 +6,7 @@ import { getClients } from "@/lib/actions/clients";
 import { getProducts, saveProduct } from "@/lib/actions/products";
 import { getVehicles } from "@/lib/actions/vehicles";
 import { createCarregamento, updateCarregamento, getCarregamentoById, getCarregamentoPedidos } from "@/lib/actions/carregamentos";
-import { getPedidos, resolverErroPedido } from "@/lib/actions/pedidos";
+import { getPedidos, resolverErroPedido, gerarPedidoDeSaldo } from "@/lib/actions/pedidos";
 import { getEmpresaPerfil } from "@/lib/actions/empresa";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -98,7 +98,7 @@ function SearchableSelect({
                 <div
                   key={item.id}
                   className={`px-3 py-2 text-sm cursor-pointer hover:bg-zinc-100 truncate ${
-                    value === item.id ? "bg-orange-50 text-orange-900 font-medium" : "text-zinc-700"
+                    value === item.id ? "bg-primary/10 text-primary font-medium" : "text-zinc-700"
                   }`}
                   onClick={() => {
                     onChange(item.id);
@@ -166,7 +166,7 @@ function QuickAddProductDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button variant="ghost" size="sm" className="h-6 px-2 text-xs text-orange-600 hover:text-orange-700 hover:bg-orange-50 mt-1" />}>
+      <DialogTrigger render={<Button variant="ghost" size="sm" className="h-6 px-2 text-xs text-primary hover:text-primary hover:bg-primary/10 mt-1" />}>
         <Plus className="size-3 mr-1" />
         Cadastrar Rápido
       </DialogTrigger>
@@ -203,7 +203,7 @@ function QuickAddProductDialog({
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
-          <Button disabled={isSaving} onClick={handleSave} className="bg-orange-600 hover:bg-orange-700 text-white">
+          <Button disabled={isSaving} onClick={handleSave} className="bg-primary hover:bg-primary/90 text-white">
             {isSaving ? "Salvando..." : "Salvar e Selecionar"}
           </Button>
         </div>
@@ -292,18 +292,18 @@ const ProductDialog = ({
             </DialogTitle>
             <div className="flex border-b">
               <button
-                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === "all" ? "border-orange-600 text-orange-600" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === "all" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
                 onClick={() => setActiveTab("all")}
               >
                 Todos os Produtos
               </button>
               <button
-                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 ${activeTab === "selected" ? "border-orange-600 text-orange-600" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 ${activeTab === "selected" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
                 onClick={() => setActiveTab("selected")}
               >
                 Selecionados
                 {hasItems && (
-                  <span className="bg-orange-100 text-orange-800 text-[10px] px-2 py-0.5 rounded-full font-bold">
+                  <span className="bg-primary/20 text-primary text-[10px] px-2 py-0.5 rounded-full font-bold">
                     {items.reduce(
                       (acc: number, item: any) => acc + item.quantidade,
                       0,
@@ -345,7 +345,7 @@ const ProductDialog = ({
                         >
                           <div>
                             <div className="flex items-start gap-3">
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-orange-600">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                                 <Box className="size-5" />
                               </div>
                               <div className="flex-1">
@@ -374,11 +374,11 @@ const ProductDialog = ({
                               {p.comprimentoUtil}x{p.larguraUtil}x{p.alturaUtil} cm
                             </span>
                             {currentQty > 0 ? (
-                              <span className="bg-orange-500 text-white font-bold text-xs px-2.5 py-1 rounded-lg">
+                              <span className="bg-primary text-white font-bold text-xs px-2.5 py-1 rounded-lg">
                                 {currentQty} un
                               </span>
                             ) : (
-                              <span className="text-xs text-orange-600 font-semibold group-hover:underline">
+                              <span className="text-xs text-primary font-semibold group-hover:underline">
                                 Adicionar +
                               </span>
                             )}
@@ -433,7 +433,7 @@ const ProductDialog = ({
                             </span>
                           </div>
                           <div className="flex items-center gap-3">
-                            <span className="text-sm font-bold text-orange-600">
+                            <span className="text-sm font-bold text-primary">
                               Qtd: {item.quantidade} un
                             </span>
                             <Button
@@ -487,9 +487,48 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState("");
   const [erpIdFilter, setErpIdFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"todos" | "prontos" | "incompletos">("todos");
-  const [sortOption, setSortOption] = useState<"erpId" | "dataDesc" | "dataAsc" | "clienteAsc" | "clienteDesc">("erpId");
+  const [statusFilter, setStatusFilter] = useState<"todos" | "prontos" | "incompletos" | "saldos">("todos");
+  const [sortOption, setSortOption] = useState<"erpId" | "dataDesc" | "dataAsc" | "clienteAsc" | "clienteDesc" | "volumeDesc" | "volumeAsc">("erpId");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [colWidth, setColWidth] = useState(360);
+  const isResizingRef = React.useRef(false);
+  const startXRef = React.useRef(0);
+  const startWidthRef = React.useRef(360);
+  const currentWidthRef = React.useRef(360);
+  const [isGerandoSaldo, setIsGerandoSaldo] = useState(false);
+
+  // Persiste/restaura largura no localStorage
+  React.useEffect(() => {
+    const saved = localStorage.getItem("mesaColWidth");
+    if (saved) {
+      const w = Number(saved);
+      setColWidth(w);
+      currentWidthRef.current = w;
+    }
+  }, []);
+
+  const handleResizeStart = React.useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    isResizingRef.current = true;
+    startXRef.current = e.clientX;
+    startWidthRef.current = currentWidthRef.current;
+
+    const onMove = (ev: MouseEvent) => {
+      if (!isResizingRef.current) return;
+      const delta = ev.clientX - startXRef.current;
+      const newWidth = Math.max(260, Math.min(560, startWidthRef.current + delta));
+      currentWidthRef.current = newWidth;
+      setColWidth(newWidth);
+    };
+    const onUp = () => {
+      isResizingRef.current = false;
+      localStorage.setItem("mesaColWidth", String(currentWidthRef.current));
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  }, []);
 
   // Roteirização e Cubagem
   const [selectedVehicle, setSelectedVehicle] = useState<string>("");
@@ -521,7 +560,88 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
   const [iaDepot, setIaDepot] = useState<any>(null);
   const [previewGroup, setPreviewGroup] = useState<RouteGroup | null>(null);
 
+  // Modal de Detalhes do Pedido
+  const [detailPedido, setDetailPedido] = useState<PedidoInfo | null>(null);
+
+  // Handler: Gerar Pedido de Saldo a partir dos itens não empacotados
+  const handleGerarSaldo = useCallback(async () => {
+    if (!packingResult || packingResult.unfit.length === 0) return;
+
+    // unfit items são strings no formato "produtoId__clienteId__stopId__qtd"
+    // Computa quantos volumes ficaram de fora por (clienteId, produtoId)
+    const unfitCounts: Record<string, Record<string, number>> = {};
+    packingResult.unfit.forEach((boxName: string) => {
+      const parts = boxName.split("__");
+      const produtoId = parts[0];
+      const clientId = parts[1];
+      if (!unfitCounts[clientId]) unfitCounts[clientId] = {};
+      unfitCounts[clientId][produtoId] = (unfitCounts[clientId][produtoId] || 0) + 1;
+    });
+
+    // Usa ordersList (fonte de verdade com IDs completos) para mapear (clienteId, produtoId) → pedidoItemId
+    const saldoPorPedido: Record<string, { itemId: string; qtdFora: number }[]> = {};
+    const selectedOrders = ordersList.filter(o => selectedIds.has(o.id));
+
+    // DEBUG: inspecionar os dados para diagnóstico
+    console.log("[SALDO DEBUG] unfitCounts:", unfitCounts);
+    console.log("[SALDO DEBUG] selectedOrders clientes:", selectedOrders.map(o => ({ id: o.id, clienteId: o.cliente?.id, itens: o.itens.map(i => ({ id: i.id, produtoId: i.produtoId })) })));
+
+    for (const [clientId, prodMap] of Object.entries(unfitCounts)) {
+      // Pedidos selecionados que pertencem a este cliente
+      const pedidosDoCliente = selectedOrders.filter(o => o.cliente?.id === clientId);
+
+      for (const [produtoId, qtdFora] of Object.entries(prodMap)) {
+        if (qtdFora <= 0) continue;
+        // Busca o pedidoItem correspondente
+        for (const pedido of pedidosDoCliente) {
+          const item = pedido.itens.find((i: any) => i.produtoId === produtoId);
+          if (!item?.id) continue;
+          if (!saldoPorPedido[pedido.id]) saldoPorPedido[pedido.id] = [];
+          const jaAdicionado = saldoPorPedido[pedido.id].find(e => e.itemId === item.id);
+          if (!jaAdicionado) {
+            saldoPorPedido[pedido.id].push({ itemId: item.id, qtdFora });
+          }
+          break;
+        }
+      }
+    }
+
+    if (Object.keys(saldoPorPedido).length === 0) {
+      alert("Não foi possível mapear os itens fora do baú. Certifique-se de que todos os produtos estão mapeados no catálogo.");
+      return;
+    }
+
+    setIsGerandoSaldo(true);
+    try {
+      let totalGerado = 0;
+      for (const [pedidoOrigemId, itensFora] of Object.entries(saldoPorPedido)) {
+        if (itensFora.length === 0) continue;
+        const res = await gerarPedidoDeSaldo({ pedidoOrigemId, itensFora });
+        if (!res.success) {
+          alert(`Erro ao gerar saldo para pedido ${pedidoOrigemId}: ${res.error}`);
+        } else {
+          totalGerado++;
+        }
+      }
+      if (totalGerado > 0) {
+        const peds = await getPedidos(initialCarregamentoId);
+        setOrdersList(peds as any);
+        alert(`✅ ${totalGerado} pedido(s) de saldo gerado(s)! Os itens que não couberam estão na Mesa de Operações aguardando próxima roteirização.`);
+      }
+    } finally {
+      setIsGerandoSaldo(false);
+    }
+  }, [packingResult, ordersList, selectedIds, initialCarregamentoId]);
+
   // ─── CARGA INICIAL DOS DADOS ──────────────────────────────────────────────
+
+  const getPedidoPeso = (pedido: PedidoInfo) => {
+    return pedido.itens.reduce((acc, item) => {
+      const prod = products.find(p => p.id === item.produtoId);
+      const peso = Number(prod?.pesoKg || prod?.peso || 0);
+      return acc + (peso * item.quantidade);
+    }, 0);
+  };
 
   const handleGerarGruposIA = async () => {
     if (!selectedVehicle) {
@@ -694,10 +814,13 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
         String(pedido.erpId || "").toLowerCase().includes(erpIdFilter.trim().toLowerCase());
 
       if (statusFilter === "prontos") {
-        return matchesSearch && matchesErpId && pedido.status === "pronto";
+        return matchesSearch && matchesErpId && pedido.status === "pronto" && !(pedido as any).isSaldo;
       }
       if (statusFilter === "incompletos") {
         return matchesSearch && matchesErpId && pedido.status !== "pronto";
+      }
+      if (statusFilter === "saldos") {
+        return matchesSearch && matchesErpId && !!(pedido as any).isSaldo;
       }
       return matchesSearch && matchesErpId;
     });
@@ -724,6 +847,12 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
         const cb = b.cliente?.nome || b.clienteNome || "";
         const cmp = cb.localeCompare(ca);
         if (cmp !== 0) return cmp;
+      } else if (sortOption === "volumeDesc") {
+        const diff = (b.totalItens || 0) - (a.totalItens || 0);
+        if (diff !== 0) return diff;
+      } else if (sortOption === "volumeAsc") {
+        const diff = (a.totalItens || 0) - (b.totalItens || 0);
+        if (diff !== 0) return diff;
       }
       const ea = a.erpId || "";
       const eb = b.erpId || "";
@@ -734,7 +863,7 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
       const bSel = selectedIds.has(b.id) ? 1 : 0;
       return bSel - aSel;
     });
-  }, [filteredOrders, selectedIds, sortOption]);
+  }, [filteredOrders, selectedIds, sortOption, products]);
 
   const PAGE_SIZE = 20;
   const [currentPage, setCurrentPage] = React.useState(1);
@@ -749,6 +878,8 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
     const start = (currentPage - 1) * PAGE_SIZE;
     return sortedFilteredOrders.slice(start, start + PAGE_SIZE);
   }, [sortedFilteredOrders, currentPage]);
+
+
 
   const counts = useMemo(() => {
     const total = ordersList.length;
@@ -778,14 +909,35 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
     return Array.from(unique.values());
   }, [ordersList, empresaPerfil]);
 
-  // Pedidos prontos selecionados (mantendo a ordem de inserção)
+  // Pedidos prontos selecionados (ordenados pela distância do cliente até o depósito)
   const selectedReadyOrders = useMemo(() => {
-    return Array.from(selectedIds)
+    const arr = Array.from(selectedIds)
       .map(id => ordersList.find(p => p.id === id && (p.status === "pronto" || p.status === "em_rota")))
       .filter((p): p is PedidoInfo => p !== undefined);
-  }, [ordersList, selectedIds]);
 
-  // Clientes da rota selecionada (obedecendo a ordem manual)
+    if (empresaPerfil?.lat && empresaPerfil?.lng) {
+      const depotLat = Number(empresaPerfil.lat);
+      const depotLng = Number(empresaPerfil.lng);
+      arr.sort((a, b) => {
+        const latA = Number(a.cliente?.lat || 0);
+        const lngA = Number(a.cliente?.lng || 0);
+        const latB = Number(b.cliente?.lat || 0);
+        const lngB = Number(b.cliente?.lng || 0);
+        
+        // Se algum não tiver coordenada, joga pro final
+        if (!latA) return 1;
+        if (!latB) return -1;
+
+        const distA = getHaversineDistance(depotLat, depotLng, latA, lngA);
+        const distB = getHaversineDistance(depotLat, depotLng, latB, lngB);
+        return distA - distB;
+      });
+    }
+
+    return arr;
+  }, [ordersList, selectedIds, empresaPerfil]);
+
+  // Clientes da rota selecionada (ordenados pela distância a partir do depósito)
   const selectedClients = useMemo(() => {
     const unique = new Map<string, ClientMapData>();
     selectedReadyOrders.forEach(p => {
@@ -801,6 +953,16 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
     
     const list = Array.from(unique.values());
 
+    if (empresaPerfil?.lat && empresaPerfil?.lng) {
+      const depotLat = Number(empresaPerfil.lat);
+      const depotLng = Number(empresaPerfil.lng);
+      list.sort((a, b) => {
+        const distA = getHaversineDistance(depotLat, depotLng, a.lat, a.lng);
+        const distB = getHaversineDistance(depotLat, depotLng, b.lat, b.lng);
+        return distA - distB;
+      });
+    }
+
     const ordered: ClientMapData[] = [];
     if (empresaPerfil) {
       ordered.push(empresaPerfil);
@@ -814,6 +976,43 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
   const activeRouteClientIds = useMemo(() => {
     return selectedClients.map(c => c.id);
   }, [selectedClients]);
+
+  // ─── SUGESTÕES AUTOMÁTICAS: pedidos na mesma rota (raio 300km) ───────────
+  const pedidosSugeridos = useMemo(() => {
+    if (totalDistance < 100_000) return [];
+    if (selectedIds.size === 0) return [];
+    const rotaCoords = selectedReadyOrders
+      .map(o => o.cliente)
+      .filter(c => c?.lat && c?.lng)
+      .map(c => ({ lat: Number(c!.lat), lng: Number(c!.lng) }));
+    if (rotaCoords.length === 0) return [];
+    const RAIO_KM = 300_000;
+    
+    const validOrders = ordersList.filter(pedido => {
+      if (selectedIds.has(pedido.id)) return false;
+      if (pedido.status !== "pronto") return false;
+      if ((pedido as any).isSaldo) return false;
+      if (!pedido.cliente?.lat || !pedido.cliente?.lng) return false;
+      const lat2 = Number(pedido.cliente.lat);
+      const lng2 = Number(pedido.cliente.lng);
+      return rotaCoords.some(({ lat, lng }) => getHaversineDistance(lat, lng, lat2, lng2) <= RAIO_KM);
+    });
+
+    // Ordenar os pedidos pela distância em relação ao depósito (empresaPerfil)
+    if (empresaPerfil?.lat && empresaPerfil?.lng) {
+      const depotLat = Number(empresaPerfil.lat);
+      const depotLng = Number(empresaPerfil.lng);
+      
+      validOrders.sort((a, b) => {
+        const distA = getHaversineDistance(depotLat, depotLng, Number(a.cliente!.lat), Number(a.cliente!.lng));
+        const distB = getHaversineDistance(depotLat, depotLng, Number(b.cliente!.lat), Number(b.cliente!.lng));
+        return distA - distB;
+      });
+    }
+
+    return validOrders.slice(0, 8);
+  }, [ordersList, selectedIds, selectedReadyOrders, totalDistance, empresaPerfil]);
+
 
   // Cálculo de Distância de Retorno e Estimativa de Combustível
   const distanceInfo = useMemo(() => {
@@ -976,7 +1175,13 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
             if (existing) {
               existing.quantidade += item.quantidade;
             } else {
-              itemsMap[cId as string].push({ produtoId: item.produtoId, quantidade: item.quantidade });
+              // Inclui id e pedidoId para que handleGerarSaldo possa identificar os itens no DB
+              itemsMap[cId as string].push({
+                produtoId: item.produtoId,
+                quantidade: item.quantidade,
+                id: item.id,
+                pedidoId: order.id,
+              } as any);
             }
           }
         });
@@ -1293,7 +1498,7 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
               <div className="flex flex-col h-full space-y-4">
                  <div className="flex items-center justify-between">
                     <h3 className="font-bold text-lg text-zinc-800 flex items-center gap-2">
-                       <MapIcon className="w-5 h-5 text-orange-600" />
+                       <MapIcon className="w-5 h-5 text-primary" />
                        Pré-visualização da Rota
                     </h3>
                     <Button variant="outline" size="sm" onClick={() => setPreviewGroup(null)}>Voltar para Lista</Button>
@@ -1349,7 +1554,7 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                         ))}
                       </div>
                       <div className="mt-4 pt-3 border-t">
-                        <Button variant="outline" size="sm" className="h-7 text-xs flex items-center gap-1 text-zinc-600 hover:text-orange-600 hover:bg-orange-50" onClick={() => setPreviewGroup(group)}>
+                        <Button variant="outline" size="sm" className="h-7 text-xs flex items-center gap-1 text-zinc-600 hover:text-primary hover:bg-primary/10" onClick={() => setPreviewGroup(group)}>
                            <MapIcon className="w-3.5 h-3.5" />
                            Ver no Mapa
                         </Button>
@@ -1372,452 +1577,497 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
         </DialogContent>
       </Dialog>
 
-      <div className="flex h-full w-full overflow-hidden bg-white border border-zinc-200 rounded-2xl shadow-sm">
+      {/* ─── MODAL DE DETALHES DO PEDIDO ─── */}
+      {detailPedido && (() => {
+        const ped = detailPedido;
+        const peso = getPedidoPeso(ped);
+        const distM = empresaPerfil && ped.cliente?.lat && ped.cliente?.lng
+          ? getHaversineDistance(
+              Number(empresaPerfil.lat), Number(empresaPerfil.lng),
+              Number(ped.cliente.lat), Number(ped.cliente.lng)
+            )
+          : null;
+        const isReady = ped.status === "pronto" || ped.status === "em_rota";
+
+        return (
+          <Dialog open={!!detailPedido} onOpenChange={(o) => { if (!o) setDetailPedido(null); }}>
+            <DialogContent className="sm:max-w-[580px] p-0 overflow-hidden">
+              {/* Header */}
+              <div className={`px-5 py-4 border-b flex items-center justify-between gap-3 ${isReady ? "bg-emerald-50" : "bg-red-50"}`}>
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Pedido</p>
+                  <h2 className="text-2xl font-extrabold text-zinc-900 tracking-tight">#{ped.erpId}</h2>
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  {isReady ? (
+                    <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded-full border border-emerald-200">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Pronto para Expedir
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 bg-red-100 text-red-800 text-xs font-bold px-2.5 py-1 rounded-full border border-red-200">
+                      <AlertTriangle className="w-3.5 h-3.5" /> Pendente de Correção
+                    </span>
+                  )}
+                  {ped.dataEmissao && (
+                    <span className="text-[11px] text-zinc-500 font-mono">
+                      Emitido em {new Date(ped.dataEmissao).toLocaleDateString('pt-BR')}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="p-5 space-y-5 max-h-[70vh] overflow-y-auto">
+                {/* Cliente + Distância */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Cliente</p>
+                    <p className="font-extrabold text-zinc-900 text-sm leading-snug">{ped.cliente?.nome || ped.clienteNome || "—"}</p>
+                    {ped.cliente?.cidade && <p className="text-[11px] text-zinc-500 mt-0.5">{ped.cliente.cidade}</p>}
+                  </div>
+                  <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Distância do Depósito</p>
+                    {distM !== null ? (
+                      <p className="font-extrabold text-zinc-900 text-xl">{(distM / 1000).toFixed(1)} <span className="text-sm font-semibold text-zinc-500">km</span></p>
+                    ) : (
+                      <p className="text-zinc-400 text-sm">Sem coordenadas</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Stats */}
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3 text-center">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Volumes</p>
+                    <p className="font-extrabold text-zinc-900 text-2xl mt-0.5">{ped.totalItens}</p>
+                    <p className="text-[10px] text-zinc-500">itens/caixas</p>
+                  </div>
+                  <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3 text-center">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Peso Total</p>
+                    <p className="font-extrabold text-zinc-900 text-2xl mt-0.5">{peso.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}</p>
+                    <p className="text-[10px] text-zinc-500">kg</p>
+                  </div>
+                  <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3 text-center">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Produtos</p>
+                    <p className="font-extrabold text-zinc-900 text-2xl mt-0.5">{ped.itens.length}</p>
+                    <p className="text-[10px] text-zinc-500">SKUs distintos</p>
+                  </div>
+                </div>
+
+                {/* Itens */}
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Itens do Pedido</p>
+                  <div className="border border-zinc-200 rounded-xl overflow-hidden">
+                    <table className="w-full text-xs">
+                      <thead className="bg-zinc-50 border-b border-zinc-200">
+                        <tr>
+                          <th className="text-left px-3 py-2 font-bold text-zinc-500 text-[10px] uppercase">Produto</th>
+                          <th className="text-center px-3 py-2 font-bold text-zinc-500 text-[10px] uppercase">Qtd.</th>
+                          <th className="text-right px-3 py-2 font-bold text-zinc-500 text-[10px] uppercase">Dim. (cm)</th>
+                          <th className="text-right px-3 py-2 font-bold text-zinc-500 text-[10px] uppercase">Peso</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {ped.itens.map((item, idx) => {
+                          const prod = products.find(p => p.id === item.produtoId);
+                          return (
+                            <tr key={item.id} className={idx % 2 === 0 ? "bg-white" : "bg-zinc-50/60"}>
+                              <td className="px-3 py-2">
+                                <p className="font-bold text-zinc-800 truncate max-w-[180px]">{prod?.descricao || item.produtoErpDescricao || "—"}</p>
+                                {(prod?.sku || item.produtoErpCodigo) && <p className="text-zinc-400 text-[10px]">{prod?.sku || item.produtoErpCodigo}</p>}
+                                {!item.produtoId && <span className="text-[10px] text-red-600 font-bold">⚠ Não mapeado</span>}
+                              </td>
+                              <td className="px-3 py-2 text-center">
+                                <span className="font-extrabold text-zinc-900">{item.quantidade}</span>
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono text-zinc-500">
+                                {prod ? `${prod.comprimentoUtil}×${prod.larguraUtil}×${prod.alturaUtil}` : "—"}
+                              </td>
+                              <td className="px-3 py-2 text-right font-bold text-zinc-700">
+                                {prod?.pesoKg ? `${(prod.pesoKg * item.quantidade).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kg` : "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-5 py-3 border-t bg-zinc-50 flex justify-end">
+                <Button variant="outline" size="sm" onClick={() => setDetailPedido(null)}>Fechar</Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        );
+      })()}
+
+      <div className="flex h-full w-full overflow-hidden">
       
       {step === 1 ? (
         <>
-          {/* PASSO 1 ESQUERDA: Mesa de Operações (Pedidos) */}
-          <div className={`${isSidebarOpen ? 'w-[580px]' : 'w-0'} transition-all duration-300 ease-in-out shrink-0 flex flex-col border-r bg-white h-full shadow-sm z-10 overflow-hidden relative`}>
-            <div className="w-[580px] h-full flex flex-col">
-              <div className="p-3 border-b space-y-2 shrink-0 bg-white">
-              {/* BARRA DE BUSCA E FILTROS */}
-              <div className="space-y-2">
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-[10px] font-bold font-mono">#</span>
-                    <Input
-                      placeholder="Nº pedido ERP..."
-                      value={erpIdFilter}
-                      onChange={(e) => setErpIdFilter(e.target.value)}
-                      className="h-8 text-xs bg-zinc-50 border-zinc-200 focus:bg-white focus:ring-1 focus:ring-orange-500 transition-all pl-6 font-mono placeholder:text-zinc-400 placeholder:font-sans w-full"
-                    />
-                    {erpIdFilter && (
-                      <button
-                        onClick={() => setErpIdFilter("")}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 text-sm leading-none"
-                      >×</button>
-                    )}
+        {/* PASSO 1 ESQUERDA: Mesa de Operações (Kanban) */}
+        <div
+          style={{ width: colWidth * 2 + 32 }}
+          className="flex flex-col bg-transparent relative z-10 shadow-[4px_0_24px_rgba(0,0,0,0.02)] border-r border-zinc-300 shrink-0"
+        >
+          <div className="flex-1 min-h-0 flex gap-4 p-4">
+            
+            {/* COLUNA 1: PEDIDOS PENDENTES */}
+            <div 
+              style={{ width: colWidth }}
+              className="flex flex-col bg-white border border-zinc-300 rounded-xl shadow-md shrink-0 overflow-hidden"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const id = e.dataTransfer.getData("text/plain");
+                if (id) setSelectedIds(prev => { const n = new Set(prev); n.delete(id); return n; });
+              }}
+            >
+              <div className="p-3 border-b border-zinc-200 space-y-2 shrink-0 bg-white">
+                <div className="space-y-2">
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-[10px] font-bold font-mono">#</span>
+                      <Input placeholder="Nº pedido..." value={erpIdFilter} onChange={(e) => setErpIdFilter(e.target.value)} className="h-8 text-xs bg-zinc-50 border-zinc-300 font-medium placeholder:text-zinc-400 focus:bg-white focus:ring-1 focus:ring-primary pl-6 w-full" />
+                    </div>
+                    <div className="relative flex-[2]">
+                      <Input placeholder="Pesquisar cliente..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="h-8 text-xs bg-zinc-50 border-zinc-300 font-medium placeholder:text-zinc-400 focus:bg-white focus:ring-1 focus:ring-primary" />
+                    </div>
                   </div>
-                  <div className="relative flex-[2]">
-                    <Input
-                      placeholder="Pesquisar cliente..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="h-8 text-xs bg-zinc-50 border-zinc-200 focus:bg-white focus:ring-1 focus:ring-orange-500 transition-all placeholder:text-zinc-400"
-                    />
-                    {searchQuery && (
-                      <button
-                        onClick={() => setSearchQuery("")}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 text-sm leading-none"
-                      >×</button>
-                    )}
-                  </div>
-                </div>
-                
-                <div className="flex justify-between items-center mt-2">
-                  <div className="flex bg-zinc-100 p-0.5 rounded-lg text-[11px] gap-0.5 w-[220px]">
-                    <button
-                      type="button"
-                      onClick={() => setStatusFilter("todos")}
-                      className={`flex-1 py-1 rounded-md font-medium text-center transition-all ${statusFilter === "todos" ? "bg-white text-zinc-900 shadow-xs border border-zinc-200/50" : "text-zinc-500 hover:text-zinc-900"}`}
-                    >
-                      Todos ({counts.total})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStatusFilter("prontos")}
-                      className={`flex-1 py-1 rounded-md font-medium text-center transition-all ${statusFilter === "prontos" ? "bg-white text-zinc-900 shadow-xs border border-zinc-200/50" : "text-zinc-500 hover:text-zinc-900"}`}
-                    >
-                      Prontos ({counts.prontos})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStatusFilter("incompletos")}
-                      className={`flex-1 py-1 rounded-md font-medium text-center transition-all ${statusFilter === "incompletos" ? "bg-white text-zinc-900 shadow-xs border border-zinc-200/50" : "text-zinc-500 hover:text-zinc-900"}`}
-                    >
-                      Erros ({counts.incompletos})
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Ordenar:</span>
-                    <select value={sortOption} onChange={(e: any) => setSortOption(e.target.value)} className="h-6 text-[11px] border border-zinc-200 bg-white w-[130px] font-medium shadow-sm rounded">
-                      <option value="erpId">Nº do Pedido</option>
-                      <option value="dataDesc">Mais Recentes</option>
-                      <option value="dataAsc">Mais Antigos</option>
-                      <option value="clienteAsc">Cliente A-Z</option>
-                      <option value="clienteDesc">Cliente Z-A</option>
-                    </select>
+                  <div className="flex justify-between items-center mt-2">
+                    <div className="flex items-center gap-2">
+                      <select value={statusFilter} onChange={(e: any) => setStatusFilter(e.target.value)} className="h-6 text-[11px] border border-zinc-200 bg-white w-[100px] font-medium shadow-sm rounded">
+                        <option value="todos">Todos Status</option>
+                        <option value="prontos">Prontos</option>
+                        <option value="incompletos">Com Erros</option>
+                        <option value="saldos">💰 Saldos</option>
+                      </select>
+                      <select value={sortOption} onChange={(e: any) => setSortOption(e.target.value)} className="h-6 text-[11px] border border-zinc-300 bg-white w-[140px] font-bold text-zinc-900 shadow-sm rounded">
+                        <option value="erpId">Nº do Pedido</option>
+                        <option value="dataDesc">Mais Recentes</option>
+                        <option value="dataAsc">Mais Antigos</option>
+                        <option value="clienteAsc">Cliente A-Z</option>
+                        <option value="clienteDesc">Cliente Z-A</option>
+                        <option value="volumeDesc">Maior Volume</option>
+                        <option value="volumeAsc">Menor Volume</option>
+                      </select>
+                    </div>
+                    <span className="text-xs font-bold text-zinc-500">{sortedFilteredOrders.filter(o => !selectedIds.has(o.id)).length} pendentes</span>
                   </div>
                 </div>
               </div>
-              
-              <div className="flex gap-2 pt-1">
-                {counts.incompletos > 0 && (
-                  <Button
-                    variant="outline"
-                    className="flex-1 text-[11px] h-8 font-semibold border-rose-300 text-rose-600 hover:bg-rose-50"
-                    disabled={isReprocessing}
-                    onClick={async () => {
-                      setIsReprocessing(true);
-                      setReprocessMsg(null);
-                      try {
-                        const res = await fetch("/api/pedidos/reprocessar", { method: "POST" });
-                        const data = await res.json();
-                        if (data.ok) {
-                          setReprocessMsg(`✅ ${data.pedidosResolvidos} resolvidos, ${data.pedidosParciais} parciais, ${data.pedidosSemMelhora} sem melhora`);
-                          const peds = await getPedidos(initialCarregamentoId);
-                          setOrdersList(peds);
-                        } else {
-                          setReprocessMsg(`❌ Erro: ${data.error}`);
-                        }
-                      } finally {
-                        setIsReprocessing(false);
-                      }
-                    }}
-                  >
-                    {isReprocessing ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <AlertCircle className="w-3.5 h-3.5 mr-1" />}
-                    {isReprocessing ? "Reprocessando..." : `Erros (${counts.incompletos})`}
-                  </Button>
-                )}
-                <Button 
-                  className="flex-1 text-white hover:opacity-90 text-[11px] h-8 font-semibold"
-                  style={{ backgroundColor: '#18181b', color: 'white' }}
-                  onClick={() => setSelectedIds(new Set(ordersList.filter(p => p.status === "pronto").map(p => p.id)))}
-                >
-                  Prontos
-                </Button>
-                <Button 
-                  className="flex-1 bg-blue-600 text-white hover:bg-blue-700 shadow-blue-500/20 shadow-lg text-[11px] h-8 font-semibold"
-                  disabled={!selectedVehicle}
-                  onClick={() => setIaModalOpen(true)}
-                  title={!selectedVehicle ? "Selecione o veículo primeiro" : ""}
-                >
-                  <BrainCircuit className="w-3.5 h-3.5 mr-1" />
-                  IA
-                </Button>
-                <Button 
-                  className="flex-1 bg-orange-500 text-white hover:bg-orange-600 shadow-orange-500/20 shadow-lg text-[11px] h-8 font-semibold"
-                  disabled={selectedIds.size === 0 || !selectedVehicle}
-                  onClick={handleProceedToStep2}
-                  style={{ backgroundColor: (selectedIds.size > 0 && selectedVehicle) ? '#f97316' : '#fdba74', color: 'white' }}
-                >
-                  <RouteIcon className="w-3.5 h-3.5 mr-1" />
-                  {initialCarregamentoId ? `Atualizar` : `Cubagem`}
-                </Button>
-              </div>
+              <ScrollArea className="flex-1 p-2">
+                <div className="space-y-1.5 pb-4">
 
-              {reprocessMsg && (
-                <div className={`text-[11px] px-3 py-2 rounded-lg font-medium mt-1 ${reprocessMsg.startsWith('✅') ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
-                  {reprocessMsg}
+                  {/* ── CAIXA AZUL: Sugestões automáticas por proximidade de rota ── */}
+                  {pedidosSugeridos.length > 0 && (
+                    <div className="mb-2 rounded-xl border border-blue-200 bg-blue-50 p-3 shadow-sm">
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-1.5">
+                          <RouteIcon className="w-3.5 h-3.5 text-blue-600" />
+                          <span className="text-[11px] font-extrabold text-blue-800 uppercase tracking-wide">
+                            {pedidosSugeridos.length} pedido{pedidosSugeridos.length > 1 ? "s" : ""} na mesma rota
+                          </span>
+                        </div>
+                        <span className="text-[9px] text-blue-500 font-medium">raio 300 km</span>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        {pedidosSugeridos.map(pedido => {
+                          const distM = empresaPerfil?.lat && pedido.cliente?.lat
+                            ? getHaversineDistance(
+                                Number(empresaPerfil.lat), Number(empresaPerfil.lng),
+                                Number(pedido.cliente.lat), Number(pedido.cliente.lng)
+                              )
+                            : null;
+                          return (
+                            <div
+                              key={pedido.id}
+                              onClick={() => toggleSelection(pedido.id)}
+                              className="flex items-center justify-between gap-2 rounded-lg bg-white border border-blue-200 hover:border-blue-400 hover:bg-blue-50 px-2.5 py-1.5 text-left transition-all group cursor-pointer"
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-[11px] font-bold text-blue-900 shrink-0">#{pedido.erpId}</span>
+                                <span className="text-[10px] text-zinc-600 truncate">{pedido.cliente?.nome || pedido.clienteNome}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {distM && (
+                                  <span className="text-[9px] text-blue-500 font-mono">{(distM / 1000).toFixed(0)} km</span>
+                                )}
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setDetailPedido(pedido);
+                                  }}
+                                  className="p-1 rounded-md text-blue-500 hover:bg-blue-200 hover:text-blue-700 transition-colors"
+                                  title="Ver detalhes do pedido"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleSelection(pedido.id);
+                                  }}
+                                  className="text-[9px] bg-blue-100 group-hover:bg-blue-500 group-hover:text-white text-blue-700 font-bold px-1.5 py-0.5 rounded-full transition-colors"
+                                >
+                                  + Adicionar
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {sortedFilteredOrders.filter(pedido => !selectedIds.has(pedido.id)).map(pedido => {
+                    const isReady = pedido.status === "pronto" || pedido.status === "em_rota";
+                    return (
+                      <div
+                        key={pedido.id}
+                        draggable={isReady}
+                        onDragStart={(e) => e.dataTransfer.setData("text/plain", pedido.id)}
+                        onClick={() => isReady ? toggleSelection(pedido.id) : handleOpenResolution(pedido)}
+                        className={`px-2.5 py-2 border rounded-lg transition-all duration-150 cursor-grab shadow-sm hover:shadow-md ${
+                          isReady ? "border-zinc-300 bg-white hover:border-primary hover:bg-primary/10/60" : "border-red-300 bg-red-50 hover:border-red-400 cursor-pointer"
+                        }`}
+                      >
+                        {/* Linha 1: Nº pedido + Status + Ver */}
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="flex items-center gap-1 flex-wrap">
+                            <span className="font-extrabold text-zinc-900 text-[12px] tracking-tight">#{pedido.erpId}</span>
+                            {(pedido as any).isSaldo && (
+                              <span className="inline-flex items-center gap-0.5 bg-amber-100 text-amber-800 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full border border-amber-300">💰 SALDO</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {isReady ? (
+                              <span className="inline-flex items-center gap-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold px-1.5 py-0.5 rounded-full"><CheckCircle2 className="w-2.5 h-2.5" /> Pronto</span>
+                            ) : (
+                              <span className="inline-flex items-center gap-0.5 bg-red-100 text-red-800 text-[10px] font-bold px-1.5 py-0.5 rounded-full"><AlertTriangle className="w-2.5 h-2.5" /> Erro</span>
+                            )}
+                            <button
+                              onClick={(e) => { e.stopPropagation(); setDetailPedido(pedido); }}
+                              className="p-0.5 rounded text-zinc-400 hover:text-primary hover:bg-primary/10 transition-colors"
+                              title="Ver detalhes"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        {/* Linha 2: Nome do cliente */}
+                        <div className="mt-0.5">
+                          <span className="text-[11px] font-bold text-zinc-700 block truncate">{pedido.cliente?.nome || pedido.clienteNome || "—"}</span>
+                        </div>
+                        {/* Linha 3: Data + Vol + Peso */}
+                        <div className="mt-1 flex items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-bold text-zinc-600 bg-zinc-100 border border-zinc-300 px-1.5 py-0.5 rounded shadow-sm">{pedido.totalItens} vol.</span>
+                            <span className="text-[10px] font-extrabold text-zinc-700 font-mono">{getPedidoPeso(pedido).toLocaleString('pt-BR')} kg</span>
+                          </div>
+                          {pedido.dataEmissao && (
+                            <span className="text-[10px] font-bold text-zinc-500 font-mono shrink-0">
+                              {new Date(pedido.dataEmissao).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })}
+                            </span>
+                          )}
+                        </div>
+                        {/* Linha 4: Cidade */}
+                        {pedido.cliente?.cidade && (
+                          <div className="mt-1 flex justify-end">
+                            <span className="text-[11px] font-extrabold text-zinc-800 bg-white/50 border border-zinc-200/50 px-1.5 py-0.5 rounded shadow-sm truncate max-w-[200px] text-right">{pedido.cliente.cidade}</span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
-              )}
+              </ScrollArea>
+            </div>
 
-              <div className="space-y-2 pt-3 border-t">
-                <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider block">
-                  Selecione o Veículo para Rota/IA:
-                </label>
+            {/* COLUNA 2: CARREGAMENTO (DROP ZONE) */}
+            <div 
+              style={{ width: colWidth }}
+              className="flex flex-col bg-white border border-dashed border-zinc-400 rounded-xl overflow-hidden shadow-md shrink-0 relative transition-all"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const id = e.dataTransfer.getData("text/plain");
+                if (id) setSelectedIds(prev => { const n = new Set(prev); n.add(id); return n; });
+              }}
+            >
+              <div className="p-4 border-b border-zinc-200 bg-zinc-50/80">
+                <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider block mb-2">Selecione o Veículo:</label>
                 <Select value={selectedVehicle} onValueChange={(val) => setSelectedVehicle(val || "")}>
-                  <SelectTrigger className="w-full bg-white border border-zinc-200">
+                  <SelectTrigger className="w-full bg-white border border-zinc-300 shadow-sm font-bold text-zinc-800">
                     <SelectValue placeholder="-- Selecione o Caminhão --">
-                      {selectedVehicle ? (
-                        (() => {
-                          const v = vehicles.find(x => x.id === selectedVehicle);
-                          return v ? `${v.descricao} ${v.capacidadeKg ? `(${Number(v.capacidadeKg)} kg)` : ""}` : undefined;
-                        })()
-                      ) : undefined}
+                      {selectedVehicle ? (() => {
+                        const v = vehicles.find(x => x.id === selectedVehicle);
+                        return v ? `${v.descricao} ${v.capacidadeKg ? `(${Number(v.capacidadeKg)} kg)` : ""}` : undefined;
+                      })() : undefined}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent className="bg-white">
                     {vehicles.map(v => (
-                      <SelectItem key={v.id} value={v.id}>
-                        {v.descricao} {v.capacidadeKg ? `(${Number(v.capacidadeKg)} kg)` : ""}
-                      </SelectItem>
+                      <SelectItem key={v.id} value={v.id}>{v.descricao} {v.capacidadeKg ? `(${Number(v.capacidadeKg)} kg)` : ""}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
 
-              {prePackingResult && (
-                <div className="bg-zinc-50 border border-zinc-200 p-2.5 rounded-xl space-y-2 text-xs shadow-sm mx-3">
-                  <div className="flex justify-between items-center">
-                    <p className="font-bold text-zinc-800 tracking-tight flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse inline-block"></span>
-                      Pré-cálculo de Ocupação 3D
-                    </p>
-                    {prePackingResult.isFullyPacked ? (
-                      <span className="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md font-semibold text-[10px] border border-emerald-200 flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                        Cabe Tudo
-                      </span>
-                    ) : (
-                      <span className="bg-rose-50 text-rose-700 px-2 py-0.5 rounded-md font-semibold text-[10px] border border-rose-200 flex items-center gap-1">
-                        <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />
-                        Não Cabe
-                      </span>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-zinc-500 text-[10px]">
-                      <span>Ocupação de Espaço (Baú)</span>
-                      <span className="font-medium text-zinc-800">
-                        {prePackingResult.occupancy.toFixed(1)}% ({((prePackingResult.totalVolumePacked) / 1000000).toFixed(2)}m³ / {((prePackingResult.vehicleVolume) / 1000000).toFixed(2)}m³)
-                      </span>
-                    </div>
-                    <div className="w-full bg-zinc-200 h-1.5 rounded-full overflow-hidden flex">
-                      <div 
-                        className={`h-full transition-all duration-300 ${
-                          prePackingResult.isFullyPacked 
-                            ? (prePackingResult.occupancy > 85 ? "bg-orange-500" : "bg-emerald-500") 
-                            : "bg-rose-500"
-                        }`}
-                        style={{ width: `${Math.min(prePackingResult.occupancy, 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                  {prePackingResult.weightCapacity > 0 && (
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-zinc-500 text-[10px]">
-                        <span>Capacidade de Peso</span>
-                        <span className={`font-medium ${prePackingResult.weightLimitExceeded ? "text-rose-600 font-bold" : "text-zinc-800"}`}>
-                          {prePackingResult.totalWeightPacked.toLocaleString('pt-BR')} kg / {prePackingResult.weightCapacity.toLocaleString('pt-BR')} kg ({((prePackingResult.totalWeightPacked / prePackingResult.weightCapacity) * 100).toFixed(1)}%)
-                        </span>
-                      </div>
-                      <div className="w-full bg-zinc-200 h-1.5 rounded-full overflow-hidden flex">
-                        <div 
-                          className={`h-full transition-all duration-300 ${prePackingResult.weightLimitExceeded ? "bg-rose-500" : "bg-zinc-800"}`}
-                          style={{ width: `${Math.min((prePackingResult.totalWeightPacked / prePackingResult.weightCapacity) * 100, 100)}%` }}
-                        />
-                      </div>
+              <ScrollArea className="flex-1 min-h-0 p-3">
+                <div className="space-y-2 pb-4">
+                  {selectedIds.size === 0 && (
+                    <div className="text-center py-12 text-zinc-400 border-2 border-dashed border-zinc-100 rounded-xl m-2">
+                      <Package className="w-8 h-8 mx-auto mb-2 opacity-20" />
+                      Arraste os pedidos para cá.
                     </div>
                   )}
-                  {!prePackingResult.isFullyPacked && (
-                    <div className="bg-rose-50/50 border border-rose-100 p-1.5 rounded-lg text-rose-800 text-[10px] flex items-center gap-1.5 font-medium mt-1">
-                      <AlertCircle className="w-3 h-3 text-rose-500 shrink-0" />
-                      Atenção: {prePackingResult.unfitCount} volumes não cabem!
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <ScrollArea className="flex-1 p-3">
-              <div className="space-y-2 pb-4">
-                {filteredOrders.length === 0 && (
-                  <div className="text-center py-12 text-zinc-400">
-                    <Package className="w-8 h-8 mx-auto mb-2 opacity-20" />
-                    Nenhum pedido encontrado.
-                  </div>
-                )}
-                {visibleOrders.map(pedido => {
-                  const isReady = pedido.status === "pronto" || pedido.status === "em_rota";
-                  const isSelected = selectedIds.has(pedido.id);
-                  const dataEmissao = pedido.dataEmissao ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }).format(new Date(pedido.dataEmissao)) : null;
-
-                  return (
+                  {selectedReadyOrders.map(pedido => (
                     <div
                       key={pedido.id}
-                      onClick={() => isReady ? toggleSelection(pedido.id) : handleOpenResolution(pedido)}
-                      className={`px-3 py-2.5 border rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-3 ${
-                        isReady
-                          ? isSelected
-                            ? "border-orange-400 bg-orange-50 ring-1 ring-orange-400"
-                            : "border-zinc-200 bg-white hover:border-orange-300 hover:bg-orange-50/40"
-                          : "border-red-200 bg-red-50/20 hover:border-red-300"
-                      }`}
+                      draggable
+                      onDragStart={(e) => e.dataTransfer.setData("text/plain", pedido.id)}
+                      onClick={() => toggleSelection(pedido.id)}
+                      className="px-2.5 py-2 border-2 border-primary bg-primary/10 rounded-lg transition-all duration-150 cursor-grab shadow-sm hover:shadow-md"
                     >
-                      {/* Checkbox visual */}
-                      <div className={`w-5 h-5 shrink-0 rounded-md border-2 flex items-center justify-center transition-colors ${
-                        isSelected ? "bg-orange-500 border-orange-500" : isReady ? "border-zinc-300" : "border-red-300"
-                      }`}>
-                        {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-white" />}
+                      {/* Linha 1: Nº pedido + Peso */}
+                      <div className="flex items-center justify-between">
+                        <span className="font-extrabold text-zinc-900 text-[12px] tracking-tight">#{pedido.erpId}</span>
+                        <span className="text-[10px] font-extrabold text-primary font-mono shrink-0">{getPedidoPeso(pedido).toLocaleString('pt-BR')} kg</span>
                       </div>
-
-                      {/* Conteúdo principal */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-zinc-900 text-xs tracking-tight">
-                            #{pedido.erpId}
-                          </span>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {dataEmissao && (
-                              <span className="text-[10px] text-zinc-400 font-mono">{dataEmissao}</span>
-                            )}
-                            {isReady ? (
-                              <span className="inline-flex items-center gap-0.5 bg-emerald-100 text-emerald-700 text-[10px] font-semibold px-1.5 py-0.5 rounded-full">
-                                <CheckCircle2 className="w-2.5 h-2.5" /> Pronto
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-0.5 bg-red-100 text-red-700 text-[10px] font-semibold px-1.5 py-0.5 rounded-full">
-                                <AlertTriangle className="w-2.5 h-2.5" /> Incompleto
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3 mt-1">
-                          <div className="flex items-center gap-1 text-zinc-600 min-w-0">
-                            <User className="w-3 h-3 shrink-0 opacity-50" />
-                            <span className="text-[11px] font-medium truncate" title={pedido.cliente?.nome || pedido.clienteNome || ""}>
-                              {pedido.cliente?.nome || pedido.clienteNome || "Cliente Desconhecido"}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1 text-zinc-400 shrink-0">
-                            <Package className="w-3 h-3" />
-                            <span className="text-[11px]">{pedido.totalItens} vol.</span>
-                          </div>
-                        </div>
+                      {/* Linha 2: Nome cliente */}
+                      <div className="mt-0.5">
+                        <span className="text-[11px] font-bold text-zinc-900 block truncate">{pedido.cliente?.nome || pedido.clienteNome || "—"}</span>
                       </div>
-
-                      {/* Info Extra e Ação */}
-                      <div className="shrink-0 flex flex-col items-end justify-between ml-2">
-                        <div className="flex items-center gap-1 mb-1">
-                          <Button 
-                            variant="ghost" 
-                            size="icon" 
-                            className="h-6 w-6 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100" 
-                            onClick={(e) => { e.stopPropagation(); window.open(`/pedidos/${pedido.id}`, '_blank'); }}
-                            title="Ver Detalhes do Pedido"
-                          >
-                            <Eye className="size-3.5" />
-                          </Button>
-                          {!isReady && (
-                            <span className="text-[9px] text-red-600 font-semibold flex items-center gap-1 bg-red-50 px-1 py-0.5 rounded border border-red-100">
-                              <HelpCircle className="size-3" /> Resolver
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex flex-col items-end gap-0.5 mt-auto text-right">
-                          {pedido.cliente?.cidade && (
-                            <span className="text-[10px] text-zinc-500 font-medium truncate max-w-[90px]" title={pedido.cliente.cidade}>
-                              {pedido.cliente.cidade}
-                            </span>
-                          )}
-                          {(() => {
-                            const lat = pedido.cliente?.lat ? Number(pedido.cliente.lat) : 0;
-                            const lng = pedido.cliente?.lng ? Number(pedido.cliente.lng) : 0;
-                            if (empresaPerfil && lat && lng) {
-                              const dist = getHaversineDistance(empresaPerfil.lat, empresaPerfil.lng, lat, lng) / 1000;
-                              return (
-                                <span className="text-[10px] text-orange-600 font-bold bg-orange-50 px-1.5 py-0.5 rounded flex items-center gap-1 border border-orange-100/50">
-                                  <RouteIcon className="size-2.5" /> {dist.toFixed(1)} km
-                                </span>
-                              );
-                            }
-                            return null;
-                          })()}
-                        </div>
+                      {/* Linha 3: Vol e Cidade */}
+                      <div className="mt-1 flex items-center justify-between">
+                        <span className="text-[10px] font-extrabold text-primary bg-primary/20 border border-primary/30 px-1.5 py-0.5 rounded shadow-sm">{pedido.totalItens} vol.</span>
+                        {pedido.cliente?.cidade && (
+                          <span className="text-[11px] font-extrabold text-zinc-800 bg-white/50 border border-zinc-200/50 px-1.5 py-0.5 rounded shadow-sm truncate max-w-[120px] text-right">{pedido.cliente.cidade}</span>
+                        )}
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-
-              {/* Paginação */}
-              {totalPages > 1 && (
-                <div className="flex items-center justify-between pt-2 pb-3 px-1">
-                  <span className="text-[11px] text-zinc-400 font-medium">
-                    {((currentPage - 1) * PAGE_SIZE) + 1}–{Math.min(currentPage * PAGE_SIZE, sortedFilteredOrders.length)} de {sortedFilteredOrders.length}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                      disabled={currentPage === 1}
-                      className="w-7 h-7 flex items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50 disabled:opacity-30 disabled:cursor-not-allowed text-xs font-bold transition-all"
-                    >
-                      ‹
-                    </button>
-                    {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                      // Sliding window of pages
-                      let pageNum: number;
-                      if (totalPages <= 5) {
-                        pageNum = i + 1;
-                      } else if (currentPage <= 3) {
-                        pageNum = i + 1;
-                      } else if (currentPage >= totalPages - 2) {
-                        pageNum = totalPages - 4 + i;
-                      } else {
-                        pageNum = currentPage - 2 + i;
-                      }
-                      return (
-                        <button
-                          key={pageNum}
-                          onClick={() => setCurrentPage(pageNum)}
-                          className={`w-7 h-7 flex items-center justify-center rounded-lg text-xs font-bold transition-all ${
-                            currentPage === pageNum
-                              ? "bg-orange-500 text-white border border-orange-500"
-                              : "border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50"
-                          }`}
-                        >
-                          {pageNum}
-                        </button>
-                      );
-                    })}
-                    <button
-                      onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                      disabled={currentPage === totalPages}
-                      className="w-7 h-7 flex items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50 disabled:opacity-30 disabled:cursor-not-allowed text-xs font-bold transition-all"
-                    >
-                      ›
-                    </button>
-                  </div>
+                  ))}
                 </div>
-              )}
-            </ScrollArea>
+              </ScrollArea>
+
+              {/* RESUMO E AÇÕES */}
+              <div className="p-3 border-t bg-zinc-50 space-y-2.5 shrink-0">
+                {/* Totais sempre visíveis */}
+                {selectedIds.size > 0 && (
+                  <div className="grid grid-cols-3 gap-1.5 text-center">
+                    <div className="bg-white border border-zinc-200 rounded-lg px-2 py-1.5">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Pedidos</p>
+                      <p className="font-extrabold text-zinc-900 text-base leading-none mt-0.5">{selectedIds.size}</p>
+                    </div>
+                    <div className="bg-white border border-zinc-200 rounded-lg px-2 py-1.5">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Volumes</p>
+                      <p className="font-extrabold text-zinc-900 text-base leading-none mt-0.5">
+                        {ordersList.filter(o => selectedIds.has(o.id)).reduce((acc, p) => acc + p.totalItens, 0)}
+                      </p>
+                    </div>
+                    <div className="bg-white border border-zinc-200 rounded-lg px-2 py-1.5">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Peso</p>
+                      <p className="font-extrabold text-zinc-900 text-base leading-none mt-0.5">
+                        {ordersList.filter(o => selectedIds.has(o.id)).reduce((acc, p) => acc + getPedidoPeso(p), 0).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} <span className="text-[9px] font-semibold text-zinc-500">kg</span>
+                      </p>
+                    </div>
+                  </div>
+                )}
+                {/* Cubagem 3D em tempo real */}
+                {prePackingResult && (
+                  <div className="bg-white border border-zinc-200 p-2 rounded-xl space-y-1.5 text-xs shadow-sm">
+                    <div className="flex justify-between items-center">
+                      <p className="font-bold text-zinc-800 tracking-tight flex items-center gap-1.5 text-[11px]">
+                        <span className="w-1.5 h-1.5 rounded-full bg-primary/60 animate-pulse inline-block"></span>
+                        Ocupação 3D
+                      </p>
+                      {prePackingResult.isFullyPacked ? (
+                        <span className="bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded-md font-semibold text-[10px] border border-emerald-200 flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-500" /> Cabe Tudo
+                        </span>
+                      ) : (
+                        <span className="bg-rose-50 text-rose-700 px-1.5 py-0.5 rounded-md font-semibold text-[10px] border border-rose-200 flex items-center gap-1">
+                          <AlertTriangle className="w-3 h-3 text-rose-500" /> Não Cabe
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-zinc-500 text-[10px] mb-0.5">
+                        <span>Volume no Baú</span>
+                        <span className="font-bold text-zinc-800">{prePackingResult.occupancy.toFixed(1)}%</span>
+                      </div>
+                      <div className="w-full bg-zinc-200 h-1.5 rounded-full overflow-hidden">
+                        <div className={`h-full transition-all duration-300 ${prePackingResult.isFullyPacked ? (prePackingResult.occupancy > 85 ? "bg-primary/60" : "bg-emerald-500") : "bg-rose-500"}`} style={{ width: `${Math.min(prePackingResult.occupancy, 100)}%` }} />
+                      </div>
+                    </div>
+                    {prePackingResult.weightCapacity > 0 && (
+                      <div>
+                        <div className="flex justify-between text-zinc-500 text-[10px] mb-0.5">
+                          <span>Peso</span>
+                          <span className={`font-bold ${prePackingResult.weightLimitExceeded ? "text-rose-600" : "text-zinc-800"}`}>
+                            {prePackingResult.totalWeightPacked.toLocaleString('pt-BR')} / {prePackingResult.weightCapacity.toLocaleString('pt-BR')} kg
+                          </span>
+                        </div>
+                        <div className="w-full bg-zinc-200 h-1.5 rounded-full overflow-hidden">
+                          <div className={`h-full transition-all duration-300 ${prePackingResult.weightLimitExceeded ? "bg-rose-500" : "bg-zinc-800"}`} style={{ width: `${Math.min((prePackingResult.totalWeightPacked / prePackingResult.weightCapacity) * 100, 100)}%` }} />
+                        </div>
+                      </div>
+                    )}
+                    {!prePackingResult.isFullyPacked && (
+                      <div className="bg-rose-50/50 border border-rose-100 p-1 rounded-lg text-rose-800 text-[10px] flex items-center gap-1 font-medium">
+                        <AlertCircle className="w-3 h-3 text-rose-500 shrink-0" /> {prePackingResult.unfitCount} vol. não cabem!
+                      </div>
+                    )}
+                  </div>
+                )}
+                {/* Botões de Ação */}
+                <div className="space-y-1.5">
+                  <Button className="w-full bg-blue-600 text-white hover:bg-blue-700 text-xs h-8 font-semibold" disabled={!selectedVehicle} onClick={() => setIaModalOpen(true)}>
+                    <BrainCircuit className="w-3.5 h-3.5 mr-1.5" /> Roteirização Automática
+                  </Button>
+                  <Button className="w-full bg-primary text-white hover:bg-primary/90 text-xs h-8 font-semibold disabled:opacity-50" disabled={selectedIds.size === 0 || !selectedVehicle} onClick={handleProceedToStep2}>
+                    <RouteIcon className="w-3.5 h-3.5 mr-1.5" /> {initialCarregamentoId ? `Atualizar Rota` : `Prosseguir para Cubagem`}
+                  </Button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* PASSO 1 DIREITA: Mapa Roteirizador */}
-          <div className="flex-1 min-w-0 relative" style={{ display: 'grid', gridTemplateRows: '1fr' }}>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="absolute top-4 left-4 z-[1000] bg-white/95 backdrop-blur-sm border-zinc-200/50 hover:bg-white shadow-sm"
-              title={isSidebarOpen ? "Ocultar Painel de Pedidos" : "Mostrar Painel de Pedidos"}
-            >
-              {isSidebarOpen ? <PanelLeftClose className="w-4 h-4 text-zinc-600" /> : <PanelLeftOpen className="w-4 h-4 text-zinc-600" />}
-            </Button>
-            {selectedIds.size > 0 && totalDistance > 0 && (
-              <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[1000] bg-white/95 backdrop-blur-md p-3 rounded-2xl shadow-lg border border-zinc-200/50 flex items-center gap-6 min-w-max transition-all animate-in fade-in slide-in-from-top-4">
-                <div className="flex flex-col">
-                  <span className="text-[10px] uppercase font-bold text-zinc-500">Ida (Trajeto)</span>
-                  <span className="font-semibold text-zinc-900 text-sm">{(totalDistance / 1000).toFixed(2)} km</span>
-                </div>
-                <div className="w-px h-8 bg-zinc-200"></div>
-                <div className="flex flex-col">
-                  <span className="text-[10px] uppercase font-bold text-zinc-500">Volta (Retorno)</span>
-                  <span className="font-semibold text-zinc-900 text-sm">{(distanceInfo.returnDist / 1000).toFixed(2)} km</span>
-                </div>
-                <div className="w-px h-8 bg-zinc-200"></div>
-                <div className="flex flex-col">
-                  <span className="text-[10px] uppercase font-bold text-orange-500">Total Percorrido</span>
-                  <span className="font-bold text-orange-600 text-base leading-none">{(distanceInfo.totalWithReturn / 1000).toFixed(2)} <span className="text-[10px]">km</span></span>
-                </div>
-                {distanceInfo.fuelEst !== null && (
-                  <>
-                    <div className="w-px h-8 bg-zinc-200"></div>
-                    <div className="flex flex-col">
-                      <span className="text-[10px] uppercase font-bold text-emerald-500">Combustível Est.</span>
-                      <span className="font-bold text-emerald-600 text-base leading-none">{distanceInfo.fuelEst.toFixed(1)} <span className="text-[10px]">L</span></span>
-                      <span className="text-[9px] text-emerald-600/70 font-medium">Ref: {distanceInfo.veiculoConsumo} km/l</span>
-                    </div>
-                  </>
-                )}
+        {/* DRAG HANDLE DE RESIZE */}
+        <div
+          onMouseDown={handleResizeStart}
+          className="w-1.5 shrink-0 cursor-col-resize bg-transparent hover:bg-primary/40 active:bg-primary/60 transition-colors duration-150 relative z-20 group"
+          title="Arraste para redimensionar"
+        >
+          <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-0.5 bg-zinc-200 group-hover:bg-primary/80 group-active:bg-primary transition-colors" />
+        </div>
+
+        {/* PAINEL DIREITO: MAPA */}
+        <div className="flex-1 bg-transparent relative z-0 flex flex-col">
+          {selectedIds.size > 0 && totalDistance > 0 && (
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[1000] bg-white/95 backdrop-blur-md p-3 rounded-2xl shadow-lg border border-zinc-200/50 flex items-center gap-6 min-w-max">
+              <div className="flex flex-col">
+                <span className="text-[10px] uppercase font-bold text-zinc-500">Total Percorrido</span>
+                <span className="font-bold text-primary text-base leading-none">{(distanceInfo.totalWithReturn / 1000).toFixed(2)} <span className="text-[10px]">km</span></span>
               </div>
-            )}
-            <RouteMap
-              clients={allMapClients}
-              onRouteCalculated={handleRouteCalculated}
-              readOnly={false}
-              selectedClientIds={activeRouteClientIds}
-              onSelectedClientIdsChange={handleSelectedClientIdsChange}
-            />
-          </div>
+            </div>
+          )}
+          <RouteMap 
+            clients={allMapClients}
+            selectedClientIds={activeRouteClientIds}
+            onRouteCalculated={handleRouteCalculated}
+          />
+        </div>
+
         </>
       ) : (
         <>
           {/* PASSO 2 ESQUERDA: Accordions de Produtos por Cliente */}
-          <div className="w-1/2 flex flex-col border-r bg-white h-full shadow-sm z-10">
+
+          <div className="w-1/2 flex flex-col border-r bg-transparent h-full z-10">
             <div className="p-4 border-b flex justify-between items-center bg-zinc-50 shrink-0">
               <div>
                 <h1 className="text-lg font-bold text-zinc-900">2. Planejamento de Produtos</h1>
@@ -1828,7 +2078,7 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
               </Button>
             </div>
 
-            <ScrollArea className="flex-1 p-4 bg-zinc-50/50">
+            <ScrollArea className="flex-1 p-4 bg-transparent">
               <div className="space-y-4">
                 {routeClients.map((client, index) => {
                   const items = clientItems[client.id] || [];
@@ -1845,14 +2095,14 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                       key={client.id}
                       className="border rounded-xl bg-white shadow-sm relative overflow-hidden transition-all"
                     >
-                      <div className="absolute top-0 left-0 w-1 h-full bg-orange-500"></div>
+                      <div className="absolute top-0 left-0 w-1 h-full bg-primary"></div>
                       
                       <button
                         className="w-full flex items-center justify-between px-5 py-4 hover:bg-zinc-50 transition-colors text-left"
                         onClick={() => toggleClient(client.id)}
                       >
                         <div className="flex items-center gap-3">
-                          <span className="bg-orange-100 text-orange-800 text-[10px] px-2 py-0.5 rounded-full font-bold">
+                          <span className="bg-primary/20 text-primary text-[10px] px-2 py-0.5 rounded-full font-bold">
                             Parada {index + 1}
                           </span>
                           <h3 className="font-bold text-sm text-zinc-900">{client.nome}</h3>
@@ -1898,7 +2148,7 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                                       )}
                                     </div>
                                     <div className="flex items-center gap-2.5">
-                                      <span className="font-bold text-orange-600">Qtd: {item.quantidade}</span>
+                                      <span className="font-bold text-primary">Qtd: {item.quantidade}</span>
                                       <Button
                                         variant="ghost"
                                         size="icon"
@@ -1932,10 +2182,10 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
           </div>
 
           {/* PASSO 2 DIREITA: Cubagem & Simulação 3D */}
-          <div className="w-1/2 flex flex-col p-6 overflow-y-auto bg-zinc-50 h-full justify-between">
+          <div className="w-1/2 flex flex-col p-6 overflow-y-auto bg-transparent h-full justify-between">
             <div className="space-y-5 flex-1 min-h-0 flex flex-col">
               {!packingResult ? (
-                <div className="flex flex-col items-center justify-center flex-1 border border-dashed border-zinc-300 rounded-xl bg-white p-6 text-center space-y-4">
+                <div className="flex flex-col items-center justify-center flex-1 border border-dashed border-zinc-300 rounded-xl bg-transparent p-6 text-center space-y-4">
                   <Package className="size-10 text-zinc-300" />
                   <div>
                     <h3 className="font-bold text-base text-zinc-900">Cubagem e Packing 3D</h3>
@@ -1947,14 +2197,14 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                   <div className="w-full max-w-[400px]">
                     <Button 
                       size="lg" 
-                      className="w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold relative overflow-hidden transition-all duration-300"
+                      className="w-full bg-primary hover:bg-primary text-white font-semibold relative overflow-hidden transition-all duration-300"
                       onClick={handleGenerateVisualization}
                       disabled={isCalculating}
                       style={{ backgroundColor: isCalculating ? '#fed7aa' : '#f97316' }}
                     >
                       {isCalculating && (
                         <div 
-                          className="absolute left-0 top-0 h-full bg-orange-600 transition-all duration-300" 
+                          className="absolute left-0 top-0 h-full bg-primary transition-all duration-300" 
                           style={{ width: `${packingProgress}%` }}
                         />
                       )}
@@ -1987,15 +2237,36 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                     />
                   </div>
 
+                  {/* Botão Gerar Pedido de Saldo - aparece automaticamente quando há itens fora */}
+                  {packingResult.unfit.length > 0 && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-center justify-between gap-3 shrink-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xl">💰</span>
+                        <div>
+                          <p className="font-bold text-amber-900 text-xs">{packingResult.unfit.length} volumes não couberam no bau</p>
+                          <p className="text-[10px] text-amber-700">Gere um pedido de saldo para roteirizá-los no próximo carregamento.</p>
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        className="bg-amber-500 hover:bg-amber-600 text-white text-xs h-8 font-bold shrink-0 shadow-sm"
+                        onClick={handleGerarSaldo}
+                        disabled={isGerandoSaldo}
+                      >
+                        {isGerandoSaldo ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Gerando...</> : "Gerar Pedido de Saldo"}
+                      </Button>
+                    </div>
+                  )}
+
                   {/* 3D Viewer Panel Link */}
-                  <div className="bg-orange-50 border border-orange-100 p-4 rounded-xl flex items-center justify-between shrink-0">
+                  <div className="bg-primary/10 border border-orange-100 p-4 rounded-xl flex items-center justify-between shrink-0">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-lg bg-orange-100 flex items-center justify-center text-xl shrink-0">
+                      <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center text-xl shrink-0">
                         📦
                       </div>
                       <div>
-                        <h4 className="font-bold text-xs text-orange-950">Visualização 3D Gerada</h4>
-                        <p className="text-[10px] text-orange-800">
+                        <h4 className="font-bold text-xs text-zinc-900">Visualização 3D Gerada</h4>
+                        <p className="text-[10px] text-primary">
                           {packingResult.packed.length} volumes empilhados | Ocupação: {packingResult.occupancy.toFixed(1)}%
                         </p>
                       </div>
@@ -2003,7 +2274,7 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                     <Button
                       variant="outline"
                       size="sm"
-                      className="bg-white border-orange-200 text-orange-700 hover:bg-orange-100 text-xs"
+                      className="bg-white border-primary/20 text-primary hover:bg-primary/20 text-xs"
                       onClick={() => {
                         const vehicle = vehicles.find((v) => v.id === selectedVehicle);
                         if (vehicle && packingResult) {
@@ -2040,10 +2311,9 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                 Cancelar
               </Button>
               <Button
-                className="bg-orange-600 hover:bg-orange-700 text-white font-semibold"
+                className="bg-primary hover:bg-primary/90 text-white font-semibold"
                 onClick={handleSave}
                 disabled={isSaving}
-                style={{ backgroundColor: '#ea580c' }}
               >
                 <Save className="mr-2 size-4" />{" "}
                 {isSaving ? "Salvando..." : "Salvar Carregamento"}
@@ -2073,7 +2343,7 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                 <div className="bg-zinc-50 p-4 rounded-xl border space-y-3 shrink-0">
                   <div className="flex justify-between items-center">
                     <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Identificação do Cliente no ERP</h4>
-                    <Badge variant="outline" className="text-xs bg-orange-50 text-orange-700 border-orange-200">
+                    <Badge variant="outline" className="text-xs bg-primary/10 text-primary border-primary/20">
                       Origem ERP
                     </Badge>
                   </div>
@@ -2152,7 +2422,7 @@ export function CarregamentoEditor({ initialCarregamentoId }: { initialCarregame
                 </Button>
                 <Button 
                   type="button" 
-                  className="bg-orange-600 hover:bg-orange-700 text-white gap-2 font-medium"
+                  className="bg-primary hover:bg-primary/90 text-white gap-2 font-medium"
                   style={{ backgroundColor: '#f97316' }}
                   onClick={handleSaveResolution}
                   disabled={isResolving}

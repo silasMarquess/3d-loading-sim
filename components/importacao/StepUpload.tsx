@@ -168,11 +168,11 @@ export function StepUpload({ onParsed }: StepUploadProps) {
               className={cn(
                 "rounded-xl border-2 p-4 text-left transition-all",
                 entidade === e.value
-                  ? "border-orange-500 bg-orange-50 dark:bg-orange-950/30"
+                  ? "border-primary/50 bg-primary/5 dark:bg-orange-950/30"
                   : "border-zinc-200 dark:border-zinc-700 hover:border-zinc-300"
               )}
             >
-              <p className={cn("font-semibold text-sm", entidade === e.value ? "text-orange-600" : "text-zinc-700 dark:text-zinc-300")}>
+              <p className={cn("font-semibold text-sm", entidade === e.value ? "text-primary" : "text-zinc-700 dark:text-zinc-300")}>
                 {e.label}
               </p>
               <p className="text-xs text-zinc-500 mt-0.5">{e.desc}</p>
@@ -181,7 +181,7 @@ export function StepUpload({ onParsed }: StepUploadProps) {
         </div>
         <button
           onClick={() => downloadTemplate(entidade)}
-          className="mt-2 text-xs text-orange-600 hover:underline flex items-center gap-1"
+          className="mt-2 text-xs text-primary hover:underline flex items-center gap-1"
         >
           ↓ Baixar template de exemplo para {ENTIDADES.find(e => e.value === entidade)?.label}
         </button>
@@ -196,10 +196,10 @@ export function StepUpload({ onParsed }: StepUploadProps) {
         className={cn(
           "relative rounded-2xl border-2 border-dashed p-10 text-center cursor-pointer transition-all",
           isDragging
-            ? "border-orange-500 bg-orange-50 dark:bg-orange-950/20 scale-[1.01]"
+            ? "border-primary/50 bg-primary/5 dark:bg-orange-950/20 scale-[1.01]"
             : arquivo
             ? "border-green-400 bg-green-50 dark:bg-green-950/20 cursor-default"
-            : "border-zinc-300 dark:border-zinc-600 hover:border-orange-400 hover:bg-orange-50/30 dark:hover:bg-orange-950/10"
+            : "border-zinc-300 dark:border-zinc-600 hover:border-primary/40 hover:bg-primary/5/30 dark:hover:bg-orange-950/10"
         )}
       >
         <input
@@ -225,8 +225,8 @@ export function StepUpload({ onParsed }: StepUploadProps) {
           </div>
         ) : (
           <div className="flex flex-col items-center gap-3">
-            <div className="p-4 rounded-full bg-orange-100 dark:bg-orange-900/30">
-              <Upload className="size-7 text-orange-500" />
+            <div className="p-4 rounded-full bg-primary/10 dark:bg-primary/90/30">
+              <Upload className="size-7 text-primary/50" />
             </div>
             <div>
               <p className="font-semibold text-zinc-700 dark:text-zinc-300">
@@ -254,7 +254,7 @@ export function StepUpload({ onParsed }: StepUploadProps) {
             <select
               value={separador}
               onChange={(e) => handleSeparadorChange(e.target.value as Separador)}
-              className="w-full appearance-none rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-2 pr-8 text-sm text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-orange-500"
+              className="w-full appearance-none rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-2 pr-8 text-sm text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-primary/50"
             >
               {SEPARADORES.map((s) => (
                 <option key={s.value} value={s.value}>{s.label}</option>
@@ -307,7 +307,7 @@ export function StepUpload({ onParsed }: StepUploadProps) {
         <Button
           onClick={handleAdvance}
           disabled={!preview || preview.totalLinhas === 0}
-          className="bg-orange-600 hover:bg-orange-700 text-white px-8"
+          className="bg-primary hover:bg-primary/90 text-white px-8"
         >
           Próximo: Mapear Colunas →
         </Button>

@@ -182,6 +182,7 @@ function hasSufficientSupport(
  */
 function calculatePlacementScore(
   boxName: string,
+  isColchaoFlag: boolean,
   cx: number, cy: number, cz: number,
   pw: number, ph: number, pd: number,
   vW: number, vD: number,
@@ -214,6 +215,12 @@ function calculatePlacementScore(
   if (cx + pw >= vW) contactArea += ph * pd; // Parede direita
   if (cz === 0 && !placeNearDoor) contactArea += pw * ph; // Parede do fundo
   if (cz + pd >= vD && placeNearDoor) contactArea += pw * ph; // Porta
+
+  // Bônus gigante se for colchão E estiver encostado nas paredes laterais do baú
+  if (isColchaoFlag && (cx === 0 || cx + pw >= vW)) {
+    // Isso incentiva que o colchão forme as paredes estruturais do carregamento
+    contactArea += (ph * pd) * 10; 
+  }
 
   // 4. Bônus de Contato com Outros Itens
   const kitInstanceId = boxName.split('__vol')[0];
@@ -265,11 +272,22 @@ const ALL_ROTATIONS: [number, number, number][] = [
   [2, 1, 0], // DHW
 ];
 
+function isColchao(descricao: string): boolean {
+  if (!descricao) return false;
+  const desc = descricao.toLowerCase();
+  return desc.includes("colch") || desc.includes("conjunto") || desc.includes("box") || desc.includes("cabeceira");
+}
+
 /**
  * Retorna as rotações permitidas para um produto.
  * Todas permitidas por padrão para otimização máxima.
  */
 function getBoxRotations(product: Product): [number, number, number][] {
+  if (isColchao(product.descricao)) {
+    // Restringe colchões de ficarem deitados (onde H = índice 1 seria o eixo Y)
+    // Isso força o colchão a viajar de pé, otimizando footprint e protegendo a espuma.
+    return ALL_ROTATIONS.filter(rot => rot[1] !== 1);
+  }
   return ALL_ROTATIONS;
 }
 
@@ -529,7 +547,8 @@ export function computePacking(
           if (hasLifoViolation(cx, cy, cz, pw, ph, pd, stopId, packed)) continue;
 
           // ✅ All constraints satisfied — Calcula Score Best-Fit
-          const score = calculatePlacementScore(box.name, cx, cy, cz, pw, ph, pd, vW, vD, placeNearDoor, packed, weights);
+          const isColchaoFlag = isColchao(box.product.descricao);
+          const score = calculatePlacementScore(box.name, isColchaoFlag, cx, cy, cz, pw, ph, pd, vW, vD, placeNearDoor, packed, weights);
 
           if (!bestPlacement || score > bestPlacement.score) {
             bestPlacement = { rot, cx, cy, cz, score, pw, ph, pd };
@@ -612,7 +631,8 @@ export function computePacking(
 
         // ✅ Encaixe válido - Calcula Score
         // No fallback, placeNearDoor é falso para priorizar preencher buracos no fundo
-        const score = calculatePlacementScore(box.name, cx, cy, cz, pw, ph, pd, vW, vD, false, packed, weights);
+        const isColchaoFlag = isColchao(box.product.descricao);
+        const score = calculatePlacementScore(box.name, isColchaoFlag, cx, cy, cz, pw, ph, pd, vW, vD, false, packed, weights);
 
         if (!bestPlacement || score > bestPlacement.score) {
           bestPlacement = { rot, cx, cy, cz, score, pw, ph, pd };

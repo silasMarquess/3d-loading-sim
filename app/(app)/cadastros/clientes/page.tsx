@@ -73,9 +73,9 @@ function StatCard({
 // ─── FilterChip ───────────────────────────────────────────────────────────────
 function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 text-xs px-3 py-1 font-medium">
+    <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 dark:bg-primary/90/30 text-primary/90 dark:text-primary/30 text-xs px-3 py-1 font-medium">
       {label}
-      <button onClick={onRemove} className="ml-1 hover:text-orange-900">
+      <button onClick={onRemove} className="ml-1 hover:text-primary/90">
         <X className="size-3" />
       </button>
     </span>
@@ -184,7 +184,7 @@ export default function ClientesPage() {
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
-            className="border-orange-300 text-orange-600 hover:bg-orange-50"
+            className="border-primary/30 text-primary hover:bg-primary/5"
             onClick={() => router.push("/importacao?entidade=clientes")}
           >
             <FileSpreadsheet className="size-4 mr-2" />
@@ -193,7 +193,7 @@ export default function ClientesPage() {
 
           <Button
             variant="outline"
-            className="border-orange-300 text-orange-600 hover:bg-orange-50"
+            className="border-primary/30 text-primary hover:bg-primary/5"
             disabled={isGeocoding}
             onClick={async () => {
               setIsGeocoding(true);
@@ -234,7 +234,7 @@ export default function ClientesPage() {
             setOpen(v);
             if (!v) { setEditingClient(null); reset({ nome: "", endereco: "", lat: undefined, lng: undefined }); }
           }}>
-            <DialogTrigger render={<Button className="bg-orange-600 hover:bg-orange-700 text-white" />}>
+            <DialogTrigger render={<Button className="bg-primary hover:bg-primary/90 text-white" />}>
               <Plus className="size-4 mr-2" /> Novo Cliente
             </DialogTrigger>
             <DialogContent className="sm:max-w-[500px]">
@@ -290,7 +290,7 @@ export default function ClientesPage() {
                 </div>
                 <div className="flex justify-end gap-2 pt-2">
                   <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
-                  <Button type="submit" className="bg-orange-600 hover:bg-orange-700 text-white">
+                  <Button type="submit" className="bg-primary hover:bg-primary/90 text-white">
                     {editingClient ? "Salvar Alterações" : "Salvar Cliente"}
                   </Button>
                 </div>
@@ -311,7 +311,7 @@ export default function ClientesPage() {
         <StatCard
           icon={Users} label="Total de Clientes" value={stats.total}
           sub={`${filtered.length} exibidos`}
-          color="bg-orange-50 text-orange-600 dark:bg-orange-900/20 dark:text-orange-400"
+          color="bg-primary/5 text-primary dark:bg-primary/90/20 dark:text-primary/40"
         />
         <StatCard
           icon={CheckCircle2} label="Com Localização" value={stats.comCoords}
@@ -339,7 +339,7 @@ export default function ClientesPage() {
               value={filtros.texto}
               onChange={(e) => setFiltros((f) => ({ ...f, texto: e.target.value }))}
               placeholder="Buscar por nome, endereço ou código ERP..."
-              className="w-full h-10 pl-9 pr-4 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-orange-400"
+              className="w-full h-10 pl-9 pr-4 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-primary/40"
             />
           </div>
           <button
@@ -347,7 +347,7 @@ export default function ClientesPage() {
             className={cn(
               "h-10 px-4 rounded-lg border text-sm font-medium flex items-center gap-2 transition-colors",
               showFiltrosAvancados
-                ? "bg-orange-600 border-orange-600 text-white"
+                ? "bg-primary border-primary text-white"
                 : "border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"
             )}
           >
@@ -379,7 +379,7 @@ export default function ClientesPage() {
                 className={cn(
                   "inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors",
                   active
-                    ? "bg-orange-600 border-orange-600 text-white"
+                    ? "bg-primary border-primary text-white"
                     : "border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50"
                 )}
               >
@@ -405,7 +405,7 @@ export default function ClientesPage() {
           <User className="size-12 text-zinc-300 dark:text-zinc-600 mb-4" />
           <p className="font-semibold text-zinc-500 dark:text-zinc-400">Nenhum cliente encontrado</p>
           {hasFilters && (
-            <button onClick={() => setFiltros(FILTROS_VAZIOS)} className="mt-2 text-sm text-orange-500 hover:underline">
+            <button onClick={() => setFiltros(FILTROS_VAZIOS)} className="mt-2 text-sm text-primary/50 hover:underline">
               Limpar filtros
             </button>
           )}
@@ -417,7 +417,7 @@ export default function ClientesPage() {
             return (
               <div
                 key={client.id}
-                className="group relative overflow-hidden rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6 shadow transition-all hover:shadow-lg hover:border-orange-300 dark:hover:border-orange-700"
+                className="group relative overflow-hidden rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6 shadow transition-all hover:shadow-lg hover:border-primary/30 dark:hover:border-primary/90"
               >
                 {/* Indicador de coordenadas */}
                 <div className={cn(
@@ -427,7 +427,7 @@ export default function ClientesPage() {
 
                 {/* Avatar + nome */}
                 <div className="flex items-start gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 dark:bg-orange-900/20 dark:text-orange-400">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/5 text-primary dark:bg-primary/90/20 dark:text-primary/40">
                     <User className="size-5" />
                   </div>
                   <div className="flex-1 min-w-0 pr-4">

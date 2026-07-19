@@ -81,27 +81,27 @@ export default function ConexoesPage() {
       <div className="max-w-4xl mx-auto">
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-orange-500 p-2"><Plug className="size-5 text-white" /></div>
+            <div className="rounded-xl bg-primary/50 p-2"><Plug className="size-5 text-white" /></div>
             <div>
               <h1 className="text-2xl font-bold text-zinc-900">Conexões ERP</h1>
               <p className="text-zinc-500 text-sm">Bancos de dados externos sincronizados</p>
             </div>
           </div>
           {!loading && conexoes.length > 0 && (
-            <Button onClick={() => window.location.href = '/conexoes/nova'} style={{ backgroundColor: '#f97316', color: 'white' }} className="hover:bg-orange-600 gap-2">
+            <Button onClick={() => window.location.href = '/conexoes/nova'} style={{ backgroundColor: '#f97316', color: 'white' }} className="hover:bg-primary gap-2">
               <Plus className="size-4" />Nova Conexão
             </Button>
           )}
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-20"><Loader2 className="size-8 animate-spin text-orange-400" /></div>
+          <div className="flex justify-center py-20"><Loader2 className="size-8 animate-spin text-primary/40" /></div>
         ) : conexoes.length === 0 ? (
           <div className="bg-white rounded-2xl border border-zinc-200 p-16 text-center shadow-sm">
             <Plug className="size-12 text-zinc-300 mx-auto mb-4" />
             <h3 className="font-semibold text-zinc-600 mb-1">Nenhuma conexão configurada</h3>
             <p className="text-zinc-400 text-sm mb-6">Conecte o banco de dados do seu ERP para importar pedidos automaticamente.</p>
-            <Button onClick={() => window.location.href = '/conexoes/nova'} style={{ backgroundColor: '#f97316', color: 'white' }} className="hover:bg-orange-600 gap-2">
+            <Button onClick={() => window.location.href = '/conexoes/nova'} style={{ backgroundColor: '#f97316', color: 'white' }} className="hover:bg-primary gap-2">
               <Plus className="size-4" />Configurar Conexão
             </Button>
           </div>
@@ -116,7 +116,7 @@ export default function ConexoesPage() {
                       <StatusBadge ativo={c.ativo} />
                     </div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-zinc-500">
-                      <span className="font-semibold text-orange-600">
+                      <span className="font-semibold text-primary">
                         {c.mapeamentoColunas?.entidade === "clientes" ? "👥 Clientes" : 
                          c.mapeamentoColunas?.entidade === "produtos" ? "🏷️ Produtos" : "📦 Pedidos"}
                       </span>
@@ -139,7 +139,7 @@ export default function ConexoesPage() {
                     <Button variant="ghost" size="sm" onClick={() => handleToggleActive(c.id, c.ativo)} className={cn("text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100", c.ativo && "hover:text-amber-600 hover:bg-amber-50")} title={c.ativo ? "Inativar conexão" : "Ativar conexão"}>
                       <Power className="size-4" />
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => window.location.href = `/conexoes/${c.id}/editar`} className="text-zinc-400 hover:text-orange-600 hover:bg-orange-50" title="Editar conexão">
+                    <Button variant="ghost" size="sm" onClick={() => window.location.href = `/conexoes/${c.id}/editar`} className="text-zinc-400 hover:text-primary hover:bg-primary/5" title="Editar conexão">
                       <Pencil className="size-4" />
                     </Button>
                     <Button variant="ghost" size="sm" onClick={() => handleDelete(c.id)} className="text-zinc-400 hover:text-red-600 hover:bg-red-50" title="Remover conexão">

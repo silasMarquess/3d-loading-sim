@@ -234,7 +234,7 @@ export function TruckViewer3D({ vehicle, packed, occupancy }: TruckViewer3DProps
         </span>
         <div className="flex items-center gap-2">
           <div
-            className="h-2 rounded-full bg-orange-200 dark:bg-zinc-700 overflow-hidden"
+            className="h-2 rounded-full bg-primary/20 dark:bg-zinc-700 overflow-hidden"
             style={{ width: "80px" }}
           >
             <div
@@ -289,7 +289,7 @@ export function TruckViewer3D({ vehicle, packed, occupancy }: TruckViewer3DProps
           ) : (
             <div className="flex items-center justify-center h-full">
               <div className="flex flex-col items-center gap-2 text-zinc-400">
-                <div className="animate-spin h-6 w-6 border-2 border-zinc-500 border-t-orange-500 rounded-full" />
+                <div className="animate-spin h-6 w-6 border-2 border-zinc-500 border-t-primary/50 rounded-full" />
                 <span className="text-sm">{contextLost ? "Restaurando contexto 3D..." : "Preparando visualização 3D..."}</span>
               </div>
             </div>

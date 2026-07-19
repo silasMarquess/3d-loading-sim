@@ -83,7 +83,7 @@ export default async function PedidoDetailsPage({ params }: { params: Promise<{ 
           {/* Card do Cliente */}
           <div className="md:col-span-1 bg-white p-5 rounded-2xl shadow-sm border border-zinc-200 space-y-4">
             <div className="flex items-center gap-2 text-zinc-900 font-semibold border-b border-zinc-100 pb-3">
-              <User className="w-5 h-5 text-orange-500" />
+              <User className="w-5 h-5 text-primary/50" />
               <h3>Cliente Destino</h3>
             </div>
             
@@ -94,8 +94,8 @@ export default async function PedidoDetailsPage({ params }: { params: Promise<{ 
               </div>
 
               {distanceKm !== null && (
-                <div className="flex items-center gap-2 bg-orange-50 p-2.5 rounded-lg border border-orange-100 text-orange-800 text-sm">
-                  <MapPin className="w-4 h-4 shrink-0 text-orange-500" />
+                <div className="flex items-center gap-2 bg-primary/5 p-2.5 rounded-lg border border-primary/10 text-primary/90 text-sm">
+                  <MapPin className="w-4 h-4 shrink-0 text-primary/50" />
                   <span>
                     Distância da base: <strong>{distanceKm.toFixed(1)} km</strong> (linha reta)
                   </span>
@@ -124,7 +124,7 @@ export default async function PedidoDetailsPage({ params }: { params: Promise<{ 
           {/* Itens do Pedido */}
           <div className="md:col-span-2 bg-white rounded-2xl shadow-sm border border-zinc-200 overflow-hidden flex flex-col">
             <div className="p-5 border-b border-zinc-100 flex items-center gap-2 text-zinc-900 font-semibold bg-zinc-50/50">
-              <Package className="w-5 h-5 text-orange-500" />
+              <Package className="w-5 h-5 text-primary/50" />
               <h3>Itens e Volumes ({pedido.itens.length})</h3>
             </div>
             
@@ -157,7 +157,7 @@ export default async function PedidoDetailsPage({ params }: { params: Promise<{ 
                         </div>
                         
                         <div className="text-right">
-                          <span className="bg-orange-100 text-orange-800 text-xs font-bold px-2.5 py-1 rounded-lg border border-orange-200">
+                          <span className="bg-primary/10 text-primary/90 text-xs font-bold px-2.5 py-1 rounded-lg border border-primary/20">
                             {item.quantidade} un
                           </span>
                         </div>

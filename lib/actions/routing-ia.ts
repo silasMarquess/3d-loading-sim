@@ -34,6 +34,7 @@ export type ClientStopInfo = {
   totalWeight: number;
   totalVolume: number;
   totalItems: number;
+  oldestOrderDate: number;
   pedidos: string[];
   itens: { produtoId: string; quantidade: number }[];
 };
@@ -88,7 +89,8 @@ export async function agruparPedidosPorRegiao(veiculoId: string): Promise<{ succ
         pesoKg: products.pesoKg,
         comp: products.comprimentoUtil,
         larg: products.larguraUtil,
-        alt: products.alturaUtil
+        alt: products.alturaUtil,
+        dataEmissao: pedidos.dataEmissao
       })
       .from(pedidos)
       .innerJoin(clientes, eq(pedidos.clienteId, clientes.id))
@@ -115,10 +117,16 @@ export async function agruparPedidosPorRegiao(veiculoId: string): Promise<{ succ
           totalWeight: 0,
           totalVolume: 0,
           totalItems: 0,
+          oldestOrderDate: Infinity,
           pedidos: [],
           itens: []
         };
         clientStopsMap.set(p.clienteId, stop);
+      }
+
+      if (p.dataEmissao) {
+         const d = new Date(p.dataEmissao).getTime();
+         if (d < stop.oldestOrderDate) stop.oldestOrderDate = d;
       }
 
       if (!stop.pedidos.includes(p.pedidoId)) {
@@ -150,16 +158,19 @@ export async function agruparPedidosPorRegiao(veiculoId: string): Promise<{ succ
     let routeIndex = 1;
 
     while (unassignedStops.length > 0) {
-        // Ordena por quantidade de itens (descrescente)
-        // Isso atende à condição do usuário de dar prioridade a pedidos com mais itens
-        unassignedStops.sort((a, b) => b.totalItems - a.totalItems);
+        // Ordena por data (mais antigo primeiro), depois volume (maior primeiro), depois quantidade de itens
+        unassignedStops.sort((a, b) => {
+            if (a.oldestOrderDate !== b.oldestOrderDate) return a.oldestOrderDate - b.oldestOrderDate;
+            if (a.totalVolume !== b.totalVolume) return b.totalVolume - a.totalVolume;
+            return b.totalItems - a.totalItems;
+        });
         
         let currentWeight = 0;
         let currentVolume = 0;
         const orderedStops: ClientStopInfo[] = [];
         let distance = 0;
 
-        // O primeiro cliente da rota é o que tem mais itens
+        // O primeiro cliente da rota é o mais antigo / com maior volume
         let seedIndex = 0;
         let nextStop = unassignedStops.splice(seedIndex, 1)[0];
         
@@ -171,33 +182,41 @@ export async function agruparPedidosPorRegiao(veiculoId: string): Promise<{ succ
 
         let currentPos = { lat: nextStop.lat, lng: nextStop.lng };
 
-        // Procura os próximos clientes mais próximos que caibam no veículo
+        // Procura os próximos clientes que caibam no veículo e sejam interessantes
         while (unassignedStops.length > 0) {
             let bestIdx = -1;
-            let minDist = Infinity;
+            let bestScore = Infinity;
+            let bestDist = 0;
 
             for (let j = 0; j < unassignedStops.length; j++) {
                 const candidate = unassignedStops[j];
-                // Verifica se cabe (peso) e (se o veiculo tiver volume cadastrado) (volume)
+                // Restrição Rígida de Cubagem e Peso
                 if (
                     currentWeight + candidate.totalWeight <= maxWeight &&
                     (maxVolume === 0 || currentVolume + candidate.totalVolume <= maxVolume)
                 ) {
                     const d = getHaversineDistance(currentPos.lat, currentPos.lng, candidate.lat, candidate.lng);
-                    if (d < minDist) {
-                        minDist = d;
+                    
+                    // Cálculo de pontuação: prioriza a distância curta, mas dá bônus para pedidos antigos e grandes.
+                    // Isso gera uma rota geográfica favorável mas não deixa pedidos difíceis para trás.
+                    const ageInDays = candidate.oldestOrderDate !== Infinity ? Math.max(0, (Date.now() - candidate.oldestOrderDate) / (1000 * 60 * 60 * 24)) : 0;
+                    const score = d - (ageInDays * 2500) - (candidate.totalVolume * 2000); 
+
+                    if (score < bestScore) {
+                        bestScore = score;
+                        bestDist = d;
                         bestIdx = j;
                     }
                 }
             }
 
             if (bestIdx !== -1) {
-                // Encontrou um cliente próximo que cabe
+                // Encontrou um cliente que cabe
                 const selected = unassignedStops.splice(bestIdx, 1)[0];
                 currentWeight += selected.totalWeight;
                 currentVolume += selected.totalVolume;
                 orderedStops.push(selected);
-                distance += minDist;
+                distance += bestDist;
                 currentPos = { lat: selected.lat, lng: selected.lng };
             } else {
                 // Nenhum dos clientes restantes cabe no veículo atual, fecha a rota

@@ -1,17 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Building, MapPin, Save, Map } from "lucide-react";
+import { Building, MapPin, Save, Map, Upload, Paintbrush } from "lucide-react";
 import { LocationPickerMap } from "@/components/maps/LocationPickerMap";
-import { updateEmpresaCoordinates } from "@/lib/actions/empresa";
+import { updateEmpresaCoordinates, updateEmpresaConfig } from "@/lib/actions/empresa";
+import { uploadLogoImage } from "@/lib/actions/upload";
 import { useRouter } from "next/navigation";
 
-export function PerfilClient({ initialLat, initialLng }: { initialLat: string; initialLng: string }) {
+export function PerfilClient({ 
+  initialLat, 
+  initialLng,
+  initialCorPrimaria,
+  initialLogoUrl
+}: { 
+  initialLat: string; 
+  initialLng: string;
+  initialCorPrimaria: string;
+  initialLogoUrl: string;
+}) {
   const [lat, setLat] = useState(initialLat);
   const [lng, setLng] = useState(initialLng);
+  const [corPrimaria, setCorPrimaria] = useState(initialCorPrimaria);
+  const [logoUrl, setLogoUrl] = useState(initialLogoUrl);
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
   const handleSave = async () => {
@@ -19,12 +34,36 @@ export function PerfilClient({ initialLat, initialLng }: { initialLat: string; i
     setLoading(true);
     try {
       await updateEmpresaCoordinates(Number(lat), Number(lng));
-      alert("Coordenadas salvas com sucesso!");
+      await updateEmpresaConfig({ corPrimaria, logoUrl });
+      alert("Configurações salvas com sucesso!");
       router.refresh();
     } catch (err) {
       alert("Erro ao salvar: " + (err as Error).message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleUploadLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      
+      const res = await uploadLogoImage(formData);
+      if (res.success && res.url) {
+        setLogoUrl(res.url);
+      } else {
+        alert(res.error || "Erro ao fazer upload da logo.");
+      }
+    } catch (err) {
+      alert("Erro ao fazer upload: " + (err as Error).message);
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -36,7 +75,7 @@ export function PerfilClient({ initialLat, initialLng }: { initialLat: string; i
     <div className="flex-1 p-8 bg-zinc-50 min-h-screen">
       <div className="max-w-2xl mx-auto bg-white rounded-2xl shadow-sm border p-8">
         <div className="flex items-center gap-3 mb-8">
-          <div className="p-3 bg-orange-100 text-orange-600 rounded-xl">
+          <div className="p-3 bg-primary/10 text-primary rounded-xl">
             <Building className="w-6 h-6" />
           </div>
           <div>
@@ -46,6 +85,63 @@ export function PerfilClient({ initialLat, initialLng }: { initialLat: string; i
         </div>
 
         <div className="space-y-6">
+          <div className="bg-zinc-50 p-6 rounded-xl border border-zinc-100">
+            <h3 className="font-semibold text-zinc-900 flex items-center mb-4">
+              <Paintbrush className="w-4 h-4 mr-2 text-zinc-400" /> Personalização da Plataforma
+            </h3>
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <label className="text-sm font-semibold text-zinc-700 mb-2 block">Logomarca da Empresa</label>
+                <div className="flex items-center gap-4">
+                  <div className="w-16 h-16 rounded-lg border bg-white flex items-center justify-center overflow-hidden shrink-0">
+                    {logoUrl ? (
+                      <img src={logoUrl} alt="Logo" className="w-full h-full object-contain p-1" />
+                    ) : (
+                      <Building className="w-6 h-6 text-zinc-300" />
+                    )}
+                  </div>
+                  <div>
+                    <input 
+                      type="file" 
+                      accept="image/*" 
+                      className="hidden" 
+                      ref={fileInputRef}
+                      onChange={handleUploadLogo} 
+                    />
+                    <Button 
+                      variant="outline" 
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploading}
+                    >
+                      <Upload className="w-4 h-4 mr-2" />
+                      {uploading ? "Enviando..." : "Alterar Logo"}
+                    </Button>
+                    <p className="text-xs text-zinc-500 mt-2">Recomendado: 256x256px (PNG ou JPG)</p>
+                  </div>
+                </div>
+              </div>
+              
+              <div>
+                <label className="text-sm font-semibold text-zinc-700 mb-2 block">Cor Principal</label>
+                <div className="flex items-center gap-3">
+                  <input 
+                    type="color" 
+                    value={corPrimaria}
+                    onChange={(e) => setCorPrimaria(e.target.value)}
+                    className="w-12 h-12 p-1 rounded-lg border cursor-pointer"
+                  />
+                  <Input 
+                    value={corPrimaria}
+                    onChange={(e) => setCorPrimaria(e.target.value)}
+                    className="w-32 uppercase font-mono text-sm"
+                    maxLength={7}
+                  />
+                </div>
+                <p className="text-xs text-zinc-500 mt-2">Cor usada em botões, menus e links.</p>
+              </div>
+            </div>
+          </div>
           <div className="bg-zinc-50 p-6 rounded-xl border border-zinc-100">
             <h3 className="font-semibold text-zinc-900 flex items-center mb-4">
               <MapPin className="w-4 h-4 mr-2 text-zinc-400" /> Coordenadas do Depósito Base
@@ -84,8 +180,8 @@ export function PerfilClient({ initialLat, initialLng }: { initialLat: string; i
           <Button 
             onClick={handleSave} 
             disabled={loading}
-            className="w-full"
-            style={{ backgroundColor: '#f97316', color: 'white' }}
+            className="w-full bg-primary hover:bg-primary/90 text-primary-foreground"
+            style={{ backgroundColor: corPrimaria }}
           >
             <Save className="w-4 h-4 mr-2" />
             {loading ? "Salvando..." : "Salvar Configurações"}

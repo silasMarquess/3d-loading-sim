@@ -8,7 +8,7 @@ export default function NovoCarregamentoPage() {
   return (
     <Suspense fallback={
       <div className="flex h-[80vh] w-full flex-col items-center justify-center text-zinc-500 gap-3">
-        <Loader2 className="animate-spin text-orange-500 size-8" />
+        <Loader2 className="animate-spin text-primary/50 size-8" />
         <span className="text-sm font-medium">Carregando roteirização inteligente dos pedidos...</span>
       </div>
     }>

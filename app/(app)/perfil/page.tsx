@@ -8,6 +8,8 @@ export default async function PerfilPage() {
     <PerfilClient 
       initialLat={empresa?.lat || ""} 
       initialLng={empresa?.lng || ""} 
+      initialCorPrimaria={empresa?.corPrimaria || "#ea580c"}
+      initialLogoUrl={empresa?.logoUrl || ""}
     />
   );
 }
